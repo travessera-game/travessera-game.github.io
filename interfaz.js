@@ -7,6 +7,7 @@ import { GANA } from './campeonato.js'
 import { PROPUESTOS, mapaDe } from './circuitos.js'
 import { PISTAS } from './pistas_gracia.js'
 import { tiempo } from './marcas.js'
+import { pintarPilotos } from './records.js'
 import { PASOS, foto, deducir } from './controles.js'
 const $ = id => document.getElementById(id)
 const texto = (el, v) => { if (el.textContent !== v) el.textContent = v }
@@ -19,7 +20,7 @@ const FICHAS = { // orden del menú y texto de la pantalla de carga
 }
 const reloj = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0').replace('.', ',')}`
 export function crearInterfaz(mapas, controles, alElegir, alVolver, alBajar, alMapa, alPulsar) {
-  let copas = null, modo = '', reto = null, taller = null, alCorrer = null
+  let copas = null, modo = '', reto = null, taller = null, alCorrer = null, records = null
   let otra = () => {}
   const foto = (n, chica) => new URL(`fondos/${n}${chica ? '_mini' : ''}.webp`, import.meta.url).href
   const nombres = Object.keys(FICHAS), recuerda = v => { try { if (v) localStorage.setItem('carrera-mapa', v); return localStorage.getItem('carrera-mapa') } catch { return null } }
@@ -32,6 +33,7 @@ export function crearInterfaz(mapas, controles, alElegir, alVolver, alBajar, alM
   const semillas = Object.fromEntries(nombres.map(n => [n, nuevaSemilla()])), km = m => (m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })
   // Pistas de cada mundo: las que tienen nombre y, en el campo, una al azar (null) que cambia cada vez que se toca
   const pistas = Object.fromEntries(nombres.map(n => { const l = PROPUESTOS.filter(c => c.mapa === n); return [n, l.length < 4 ? [...l, null] : l] })), elegida = Object.fromEntries(nombres.map(n => [n, 0]))
+  const conRecords = () => modo === 'Récords' && !cuarto, aBatir = () => { const l = pistas[mapa]; return l[elegida[mapa]] ?? l[0] } // en los récords no hay pista al azar: cada una tiene su tabla
   let dibujado = ''
   function dibujo(c, metros, mapa) { // { svg, km, dato }
     // Misma escala para todas: así una recta se ve recta al lado de una revirada
@@ -56,15 +58,15 @@ export function crearInterfaz(mapas, controles, alElegir, alVolver, alBajar, alM
     b.innerHTML = d.svg; n.textContent = c?.n ?? 'Al azar'; k.textContent = d.km + ' km'; s.append(k, dice ?? (c ? d.dato : 'toca y cambia')); b.prepend(n); b.append(s); return b
   }
   function pintarPistas(metros, propios) {
-    const suyos = propios ? invitado() ? [elMio()].filter(Boolean) : taller.mios : null, clave = propios ? 'mios' + invitado() + JSON.stringify(suyos.map(c => [c.id, c.n, c.mapa, c.metros, c.via, c.dib, c.vueltas])) : [mapa, semillas[mapa], metros].join(), l = pistas[mapa]
+    const suyos = propios ? invitado() ? [elMio()].filter(Boolean) : taller.mios : null, clave = propios ? 'mios' + invitado() + JSON.stringify(suyos.map(c => [c.id, c.n, c.mapa, c.metros, c.via, c.dib, c.vueltas])) : [mapa, semillas[mapa], metros, conRecords() && pistas[mapa].map(c => c && records.tabla(c)[0]?.t)].join(), l = conRecords() ? pistas[mapa].filter(Boolean) : pistas[mapa]
     if (clave !== dibujado) {
       dibujado = clave
       if (propios) {
         const crea = document.createElement('button'); crea.className = 'crear'; crea.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><b>Crear circuito</b><small>Dibújalo con el dedo</small>'; crea.onclick = () => taller.abrir(null, mapa)
         $('pistas').replaceChildren(...invitado() ? [] : [crea], ...suyos.map(c => { const b = tarjeta(c, 0, c.mapa, mapas[c.mapa].titulo); b.dataset.id = c.id; b.onclick = () => { miId = c.id; pintar() }; return b }))
-      } else $('pistas').replaceChildren(...l.map((c, i) => { const b = tarjeta(c, metros, mapa); b.onclick = () => { if (!c && elegida[mapa] === i) semillas[mapa] = nuevaSemilla(); elegida[mapa] = i; pintar(); $('pistas').children[i].focus({ preventScroll: true }) }; return b }))
+      } else $('pistas').replaceChildren(...l.map((c, i) => { const r = conRecords() && records.tabla(c)[0], b = tarjeta(c, metros, mapa, conRecords() ? r ? `${tiempo(r.t)} ${r.n}` : 'sin récord' : undefined); b.onclick = () => { if (!c && elegida[mapa] === i) semillas[mapa] = nuevaSemilla(); elegida[mapa] = i; pintar(); $('pistas').children[i].focus({ preventScroll: true }) }; return b }))
     }
-    [...$('pistas').children].forEach((b, i) => { if (!b.classList.contains('crear')) b.setAttribute('aria-pressed', propios ? b.dataset.id === elMio()?.id : i === elegida[mapa]) })
+    [...$('pistas').children].forEach((b, i) => { if (!b.classList.contains('crear')) b.setAttribute('aria-pressed', propios ? b.dataset.id === elMio()?.id : conRecords() ? l[i] === aBatir() : i === elegida[mapa]) })
   }
   // Sala con amigos: la portada hace de sala. El anfitrión elige con los mismos botones y a los demás se les pinta lo suyo
   let cuarto = null, red = null, dicho = '', pintado = ''
@@ -87,30 +89,39 @@ export function crearInterfaz(mapas, controles, alElegir, alVolver, alBajar, alM
   function elegir(n) { if (invitado()) return; mapa = n; recuerda(n); pintar() }
   function pintar() {
     if (!reto || !modo) return
-    const q = invitado() ? cuarto.eleccion : null, pone = q?.modo ?? (cuarto && modo === 'Reto diario' ? 'Carreras' : modo), metros = DISTANCIAS[q?.distancia ?? $('distancia').value] ?? DISTANCIAS.Corta
+    const q = invitado() ? cuarto.eleccion : null, pone = q?.modo ?? (cuarto && ['Reto diario', 'Récords'].includes(modo) ? 'Carreras' : modo), metros = DISTANCIAS[q?.distancia ?? $('distancia').value] ?? DISTANCIAS.Corta
     if (q) { mapa = q.mapa; semillas[mapa] = q.semilla; elegida[mapa] = Math.max(0, pistas[mapa].findIndex(c => (c?.id ?? null) === q.pista)) }
     const libre = pone === 'Modo libre', diario = pone === 'Reto diario', propios = pone === 'Circuitos', mio = propios ? elMio() : null, dia = diario ? reto.circuito() : null
+    const turnos = conRecords(); $('records').hidden = !turnos; if (turnos) pintarRecords()
     const ve = dia?.mapa ?? mio?.mapa ?? mapa, k = nombres.indexOf(ve), c = copas?.copa(mapa), jugar = $('jugar'), [b1, b2] = jugar.children
     if (!fondos[k].src) fondos[k].src = foto(ve)
     fondos.forEach((i, j) => i.classList.toggle('ve', j === k)); botones.forEach((b, j) => b.setAttribute('aria-pressed', nombres[j] === mapa)); $('inicio').dataset.mapa = ve; $('inicio').dataset.modo = pone
     $('mapas').hidden = diario || propios; $('pistas').hidden = libre || diario; $('reto').hidden = !diario; $('propio').hidden = !mio || Boolean(cuarto)
     if (!libre && !diario) pintarPistas(metros.metros, propios); if (diario) reto.pinta(dibujo(dia, 0, dia.mapa))
     texto($('lugar'), diario ? dia.n : propios ? mio?.n ?? 'Tus circuitos' : mapas[mapa].titulo)
-    texto($('que'), diario ? `Reto diario en ${mapas[dia.mapa].titulo}. El mismo para todos, cambia en ${reto.falta()}.` : libre ? 'A tu aire, sin rivales ni reloj.' : propios ? mio ? `Tu circuito en ${mapas[mio.mapa].titulo}` : 'Dibuja tu carretera y córrela, solo o con amigos.' : 'Elige una de sus cuatro pistas')
-    nombres.forEach((n, i) => { const q = copas?.copa(n); texto(botones[i].querySelector('small'), libre ? '' : q?.n ? `Campeonato ${q.n} de ${q.de}` : q?.titulos ? 'Campeonato ganado' : 'Sin ganar') })
-    const [t1, t2, no] = diario ? reto.boton() : libre ? ['Conducir', ''] : propios ? mio ? ['Correr', cuarto ? mio.n : 'contra 5 rivales'] : ['Crear circuito', ''] : ['Correr', pistas[mapa][elegida[mapa]]?.n ?? 'Al azar']
-    texto(b1, t1); texto(b2, t2); jugar.disabled = Boolean(no); $('abrir-copas').hidden = libre || diario || propios || !c || Boolean(cuarto); $('contra').hidden = !mio || Boolean(cuarto); $('lanzar').classList.toggle('uno', diario || libre || propios && !mio)
+    texto($('que'), diario ? `Reto diario en ${mapas[dia.mapa].titulo}. El mismo para todos, cambia en ${reto.falta()}.` : libre ? 'A tu aire, sin rivales ni reloj.' : turnos ? 'Uno corre, los demás miran. El mismo coche para todos.' : propios ? mio ? `Tu circuito en ${mapas[mio.mapa].titulo}` : 'Dibuja tu carretera y córrela, solo o con amigos.' : 'Elige una de sus cuatro pistas')
+    nombres.forEach((n, i) => { const q = copas?.copa(n); texto(botones[i].querySelector('small'), libre || turnos ? '' : q?.n ? `Campeonato ${q.n} de ${q.de}` : q?.titulos ? 'Campeonato ganado' : 'Sin ganar') })
+    const [t1, t2, no] = diario ? reto.boton() : libre ? ['Conducir', ''] : propios ? mio ? ['Correr', cuarto ? mio.n : 'contra 5 rivales'] : ['Crear circuito', ''] : turnos ? ['Correr', 'al volante, ' + records.ahora] : ['Correr', pistas[mapa][elegida[mapa]]?.n ?? 'Al azar']
+    texto(b1, t1); texto(b2, t2); jugar.disabled = Boolean(no); $('abrir-copas').hidden = libre || turnos || diario || propios || !c || Boolean(cuarto); $('contra').hidden = !mio || Boolean(cuarto); $('lanzar').classList.toggle('uno', diario || turnos || libre || propios && !mio)
     if (c) texto($('correr-que'), c.n ? `Pista ${c.n + 1} de ${c.de}` : copas.mio(GANA[mapa]) ? '3 pistas seguidas' : `3 pistas, gana el ${TIPOS[GANA[mapa]]}`)
-    texto($('cartera'), `${guardado.dinero.toLocaleString('es-ES')} €`); for (const b of $('modos').children) { b.setAttribute('aria-pressed', b.value === pone); b.hidden = Boolean(cuarto) && b.value === 'Reto diario' }
+    texto($('cartera'), `${guardado.dinero.toLocaleString('es-ES')} €`); for (const b of $('modos').children) { b.setAttribute('aria-pressed', b.value === pone); b.hidden = Boolean(cuarto) && ['Reto diario', 'Récords'].includes(b.value) }
     for (const b of [...$('modos').children, ...botones, ...$('pistas').children]) b.disabled = invitado()
     pintarCuarto()
     if (cuarto?.anfitrion) { const el = { mapa: ve, modo: propios && !mio ? 'Carreras' : pone, circuito: mio ?? null, pista: pistas[ve][elegida[ve]]?.id ?? null, semilla: semillas[ve], distancia: $('distancia').value, hora: $('hora').value }, t = cuarto.codigo + JSON.stringify(el); if (t !== dicho) { dicho = t; red.elige(el) } }
+  }
+  // Quién va ahora y los mejores tiempos de la pista elegida
+  function pintarRecords() {
+    const c = aBatir(), l = records.tabla(c).slice(0, 5); texto($('records-pista'), c.n)
+    $('records-tabla').replaceChildren(...l.map((r, i) => { const q = document.createElement('li'), a = document.createElement('b'), n = document.createElement('span'), t = document.createElement('em'); a.textContent = i + 1 + '.º'; n.textContent = r.n; t.textContent = tiempo(r.t); q.className = r.n === records.ahora ? 'yo' : ''; q.append(a, n, t); return q }))
+    $('records-nota').hidden = l.length > 0
+    const k = records.pilotos.join('\n') + '\n\n' + records.ahora; if (k !== $('records-pilotos').dataset.k) { $('records-pilotos').dataset.k = k; pintarPilotos($('records-pilotos'), records, pintar, true) }
   }
   const progreso = p => { guardado = p; pintar() }
   $('jugar').onclick = () => {
     if (cuarto) return invitado() ? red.listo(!cuarto.jugadores.find(j => j.yo)?.listo) : red.lanza()
     const ve = $('inicio').dataset.mapa; $('foto-carga').src = foto(ve)
     if (modo === 'Reto diario') return reto.pulsa()
+    if (modo === 'Récords') { $('jugar').blur(); return alCorrer(aBatir(), true) }
     if (modo === 'Circuitos') { const c = elMio(); if (!c) return taller.abrir(null, mapa); $('jugar').blur(); return alCorrer(c, false) }
     $('jugar').blur(); alElegir(mapa, semillas[mapa], modo === 'Carreras' ? pistas[mapa][elegida[mapa]] : null); semillas[mapa] = nuevaSemilla() }
   $('contra').onclick = () => { const c = elMio(); $('contra').blur(); $('foto-carga').src = foto(c.mapa); alCorrer(c, true) }
@@ -123,7 +134,7 @@ export function crearInterfaz(mapas, controles, alElegir, alVolver, alBajar, alM
   $('mapa').onclick = () => { $('mapa').blur(); alMapa() }
   const tocados = new Set(), tactil = matchMedia('(pointer:coarse)').matches
   $('ayuda').textContent = tactil ? 'Acelera solo: tú giras y frenas.' : 'WASD o flechas, volante o mando. Escape es pausa.'
-  $('ayuda-larga').textContent = tactil ? 'Flechas para girar, freno y gas. En modo libre puedes bajarte: palanca para andar y arrastra la pantalla para mirar.' : 'WASD o flechas, Espacio freno de mano, H claxon, T radio. Mayús izquierda gasta un turbo. En modo libre, E sube y baja del coche, Mayús corre y M abre el mapa.'
+  $('ayuda-larga').textContent = tactil ? 'Flechas para girar, freno y gas. En modo libre puedes bajarte: palanca para andar y arrastra la pantalla para mirar.' : 'WASD o flechas, Espacio freno de mano, H claxon, T radio. Mayús izquierda gasta un turbo. En el volante: círculo para el turbo, L2 para bajar del coche y Share para empezar de cero en los récords. En modo libre, E sube y baja del coche, Mayús corre y M abre el mapa.'
   for (const [id, a] of [['t-pega', 'atacar'], ['t-arma', 'arma'], ['t-gesto', 'bailar'], ['t-pito', 'claxon'], ['t-turbo', 'turbo'], ['hacer', 'bajar'], ['aceptar', 'mision']]) $(id).onclick = () => { $(id).blur(); alPulsar(a) }
   $('t-mira').onclick = () => { $('t-mira').blur(); alPulsar('apuntar') }
   // Palanca del móvil para andar: a fondo se corre
@@ -190,7 +201,7 @@ export function crearInterfaz(mapas, controles, alElegir, alVolver, alBajar, alM
     },
     copas(c) { copas = c }, modo(m) { modo = m }, foto, pintar,
     // Reto diario, taller de circuitos y cómo se corre uno: correr(circuito, solo)
-    modos(r, t, correr) { reto = r; taller = t; alCorrer = correr; pintar() }, elegirMio(id) { miId = id; const e = $('modo'); if (e.value !== 'Circuitos') { e.value = 'Circuitos'; e.onchange() } else pintar() },
+    modos(r, t, correr, rec) { reto = r; taller = t; alCorrer = correr; records = rec; pintar() }, elegirMio(id) { miId = id; const e = $('modo'); if (e.value !== 'Circuitos') { e.value = 'Circuitos'; e.onchange() } else pintar() },
     pausa(si, reinicia) { $('pausa').hidden = !si; if (si) { $('pausa-otra').hidden = !reinicia; $('pausa-seguir').focus() } },
     progreso, enMenu: () => !$('inicio').hidden,
     // Pantalla de carga con la foto del mapa. parte: de 0 a 1, o null para quitarla
@@ -220,9 +231,10 @@ red = { elige: amigos.elige, listo: amigos.listo, lanza: () => lanzar(false) }
     final(carrera, nombre, puede, alOtra) {
       if (!carrera.fin) { $('final').hidden = true; return }
       const pon = (t, clave) => { if (clave === $('final-l').dataset.clave) return; $('final-l').dataset.clave = clave; $('final-l').replaceChildren(...t.map(([p, n, r, mio]) => { const i = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span'), e = document.createElement('em'); b.textContent = p; s.textContent = n; e.textContent = r; i.className = mio ? 'yo' : ''; i.append(b, s, e); return i })) }
-      texto($('final-otra'), carrera.solo ? 'Intentarlo otra vez' : carrera.copa ? 'Siguiente carrera' : 'Otra carrera')
+      if (!carrera.solo) $('final-turno').hidden = $('final-pilotos').hidden = true
+      texto($('final-otra'), carrera.solo ? carrera.circuito.diario ? 'Intentarlo otra vez' : `Repite ${records.ahora}` : carrera.copa ? 'Siguiente carrera' : 'Otra carrera')
       if (carrera.solo || carrera.copa) { // contrarreloj: el resultado llega cuando contesta la tabla
-        const r = carrera.resultado ?? { titulo: tiempo(carrera.coches[0].fin), filas: [], nota: 'Mirando la tabla…' }; otra = alOtra; if ($('final').hidden) { $('final').hidden = false; $('final-otra').hidden = false; $('final-otra').focus() }
+        const r = carrera.resultado ?? { titulo: tiempo(carrera.coches[0].fin), filas: [], nota: 'Mirando la tabla…' }; otra = alOtra; if ($('final').hidden) { $('final').hidden = false; $('final-otra').hidden = false; $('final-otra').focus(); const t = carrera.solo && !carrera.circuito.diario; $('final-turno').hidden = $('final-pilotos').hidden = !t; if (t) pintarPilotos($('final-pilotos'), records, () => $('final-otra').click()) }
         if (carrera.circuito?.diario) { const q = reto.intentos; $('final-otra').hidden = !q.quedan; texto($('final-otra'), `Otro intento (queda${q.quedan > 1 ? 'n' : ''} ${q.quedan})`) }
         texto($('final-t'), r.titulo); texto($('final-n'), r.nota); return pon(r.filas, JSON.stringify(r))
       }
@@ -285,14 +297,17 @@ function minimapa({ plano, coches, modo }, yo, ruta, extra) {
 // Controles: estado y ejes en directo, asistente de calibrado, ajustes y teclas
 function panelControles(controles) {
   let paso = -1, fotos = {}, espera = null
-  const nota = t => { $('nota-controles').textContent = t }, nombres = { acelerar: 'Acelerar', frenar: 'Frenar y marcha atrás', izquierda: 'Izquierda', derecha: 'Derecha', recolocar: 'Volver a la calle', bajar: 'Bajar o subir del coche', mapa: 'Abrir el mapa', correr: 'Correr a pie', atacar: 'Pegar o disparar', apuntar: 'Apuntar', arma: 'Cambiar de arma', mision: 'Aceptar o dejar misión', mano: 'Freno de mano', turbo: 'Turbo', claxon: 'Claxon', radio: 'Cambiar de radio', saludar: 'Saludar', bailar: 'Bailar', animar: 'Animar', menu: 'Pausa' }
+  const nota = t => { $('nota-controles').textContent = t }, nombres = { acelerar: 'Acelerar', frenar: 'Frenar y marcha atrás', izquierda: 'Izquierda', derecha: 'Derecha', recolocar: 'Volver a la calle', reiniciar: 'Empezar de cero (récords)', bajar: 'Bajar o subir del coche', mapa: 'Abrir el mapa', correr: 'Correr a pie', atacar: 'Pegar o disparar', apuntar: 'Apuntar', arma: 'Cambiar de arma', mision: 'Aceptar o dejar misión', mano: 'Freno de mano', turbo: 'Turbo', claxon: 'Claxon', radio: 'Cambiar de radio', saludar: 'Saludar', bailar: 'Bailar', animar: 'Animar', menu: 'Pausa' }
   const lindo = k => k.replace(/^Key|^Digit/, '').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→').replace('Space', 'Espacio')
   function pintar() {
     for (const k of ['muerta', 'sensibilidad', 'linealidad']) { $(k).value = controles.cfg[k]; $(k + '-v').textContent = controles.cfg[k] + ' %' }
+    $('pausa-giro').value = controles.cfg.sensibilidad; $('pausa-giro-v').textContent = controles.cfg.sensibilidad + ' %'
     $('invertir').checked = controles.cfg.invertir; $('vibrar').checked = controles.cfg.vibrar
     $('teclas').replaceChildren(...Object.entries(nombres).map(([a, t]) => { const l = document.createElement('label'), b = document.createElement('button'); b.textContent = espera === a ? 'Pulsa una tecla…' : controles.cfg.teclas[a].map(lindo).join(' o '); b.onclick = () => { espera = a; pintar(); $('teclas').querySelectorAll('button')[Object.keys(nombres).indexOf(a)].focus() }; l.append(t, b); return l }))
   }
-  for (const k of ['muerta', 'sensibilidad', 'linealidad']) $(k).oninput = () => { controles.poner(k, +$(k).value); $(k + '-v').textContent = $(k).value + ' %' }
+  for (const k of ['muerta', 'sensibilidad', 'linealidad']) $(k).oninput = () => { controles.poner(k, +$(k).value); $(k + '-v').textContent = $(k).value + ' %'; $('pausa-giro').value = controles.cfg.sensibilidad; $('pausa-giro-v').textContent = controles.cfg.sensibilidad + ' %' }
+  // El mismo ajuste en la pausa, para probarlo sin salir de la carrera
+  $('pausa-giro').oninput = () => { controles.poner('sensibilidad', +$('pausa-giro').value); pintar() }; pintar()
   $('invertir').onchange = () => controles.poner('invertir', $('invertir').checked); $('vibrar').onchange = () => controles.poner('vibrar', $('vibrar').checked)
   addEventListener('keydown', e => { if (!espera || $('controles').hidden) return; e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape' || espera === 'menu') controles.tecla(espera, e.code); espera = null; pintar() }, true)
   $('calibrar').onclick = () => {

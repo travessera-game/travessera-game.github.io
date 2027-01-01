@@ -45,7 +45,7 @@ input{user-select:text;-webkit-user-select:text}option{background:#15181e}
 #pie-inicio{margin-top:22px;padding-top:12px;border-top:1px solid var(--linea);font:400 15px/1.45 Archivo,Arial,sans-serif;color:#ffffffc9}#pie-inicio summary{cursor:pointer;min-height:44px;line-height:44px}
 .cristal{background:#101318f5;border:1px solid #ffffff33;border-radius:4px;box-shadow:0 20px 60px #0009}
 .boton{min-height:46px;padding:0 26px;border:1px solid #ffffff59;border-radius:2px;background:#ffffff14;color:#fff;font-size:20px}.boton:hover{background:#ffffff2e}.naranja{border-color:#fff;background:#fff;color:#0b0d10}.naranja:hover{background:#dfe2e6}
-#pausa{position:fixed;inset:0;margin:auto;width:min(340px,86vw);height:fit-content;padding:20px 26px 26px;z-index:4;display:grid;gap:12px}#pausa h2{margin:0 0 4px;font:500 30px/1.1 Archivo,Arial,sans-serif}#opciones .boton,#copas .boton,#comprar{width:100%;margin-top:10px}
+#pausa{position:fixed;inset:0;margin:auto;width:min(340px,86vw);height:fit-content;padding:20px 26px 26px;z-index:4;display:grid;gap:12px}#pausa label span{display:flex;align-items:center;gap:8px}#pausa input{flex:1;min-width:0;width:110px;accent-color:var(--rojo)}#pausa b{width:3.2em;text-align:right}#pausa h2{margin:0 0 4px;font:500 30px/1.1 Archivo,Arial,sans-serif}#opciones .boton,#copas .boton,#comprar{width:100%;margin-top:10px}
 @media(max-width:980px) and (min-aspect-ratio:1/1){#marca{font-size:17px}#cabeza{gap:10px}#modos button{padding:0 11px;font-size:14px}#botones{gap:0}#botones button{padding:0 7px;font-size:14px}#cartera{font-size:14px}}
 @media(max-aspect-ratio:1/1){#inicio{grid-template:"cab" auto "mod" auto "map" auto "nada" minmax(0,1fr) "rot" auto "pis" auto "lan" auto "nav" auto/minmax(0,1fr);padding-bottom:0}#inicio .fondos{top:56px;bottom:35%;-webkit-mask-image:linear-gradient(#0000,#000 16%,#000 66%,#0000);mask-image:linear-gradient(#0000,#000 16%,#000 66%,#0000)}#inicio .fondos::after{background:linear-gradient(180deg,#0b0d10cc 0,#0b0d1000 38%,#0b0d1000 58%,#0b0d10 96%)}
 #cabeza{display:contents}#marca,#cartera{position:relative;grid-area:cab;padding-top:max(14px,env(safe-area-inset-top))}#cartera{justify-self:end;font-size:16px}
@@ -64,6 +64,11 @@ input{user-select:text;-webkit-user-select:text}option{background:#15181e}
 #reto-tabla{margin:12px 0 0;padding:0;list-style:none;font-size:17px;font-variant-numeric:tabular-nums}#reto-tabla li{display:flex;gap:10px;padding:5px 8px;border-radius:4px}#reto-tabla b{width:2em}#reto-tabla span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#reto-tabla em{font-style:normal}#reto-tabla .yo{background:#ffffff24}#reto-nota:empty{display:none}#reto label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:15px}#reto input{flex:1;max-width:220px;border:0;background:#262c35;font-size:16px}
 #inicio #lanzar.uno #jugar{grid-column:1/-1}#inicio #lanzar #contra{background:#20252df2;color:#fff;font-size:16px;line-height:1.25;display:grid;align-content:center;justify-items:center}#contra b{font-weight:600}#contra small{font-size:14px;font-weight:400}#propio{display:flex;gap:8px;margin-top:12px}#inicio #propio button{border:0;background:#20252df2;min-width:92px}
 #inicio[data-modo=Circuitos] #pistas{max-height:44vh;overflow:auto;touch-action:pan-y}#inicio #pistas .crear{align-items:center;justify-content:center;gap:4px;min-height:140px;text-align:center;border:2px dashed #ffffff66;background:#14181ecc}#pistas .crear svg{width:38px;height:38px;margin:0;stroke:var(--tono);stroke-width:2.4}#inicio #pistas .crear small{display:block}
+/* ---- récords por turnos ---- */
+.pilotos{display:flex;flex-wrap:wrap;gap:8px}.pilotos button{min-height:44px;padding:0 14px;border:0;border-radius:4px;background:#262c35;color:#fff;font-size:16px}.pilotos button[aria-pressed=true]{background:#fff;color:#0b0d10}.pilotos form{display:flex;gap:6px;flex:1 1 210px}.pilotos input{flex:1;min-width:0;width:0;border:0;background:#262c35;color:#fff;font-size:16px}.pilotos .quita{background:none;color:#ffffffc9;text-decoration:underline}#final .pilotos{width:100%;justify-content:center}#final-turno{flex:1 1 100%;order:1}#final .pilotos{order:2}
+#records{grid-area:nada;align-self:end;justify-self:end;width:min(480px,100%);margin-top:14px;padding:14px 18px;border-radius:4px;background:#14181ee6}#records h3{margin:0 0 6px;font-size:19px;font-weight:600}#records p{margin:8px 0;font-size:15px;color:#ffffffd9}#records-tabla{margin:0;padding:0;list-style:none;font-size:17px;font-variant-numeric:tabular-nums}#records-tabla li{display:flex;gap:10px;padding:4px 8px;border-radius:4px}#records-tabla b{width:2em}#records-tabla span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#records-tabla em{font-style:normal}#records-tabla .yo{background:#ffffff24}
+#inicio[data-modo=Récords]{grid-template-rows:auto auto minmax(min-content,1fr) auto auto}#inicio[data-modo=Récords] #lugar{font-size:clamp(44px,5vw,84px)}#inicio[data-modo=Récords] #pistas svg{height:clamp(56px,9vh,112px)}
+@media(max-aspect-ratio:1/1){#inicio[data-modo=Récords]{grid-template-rows:auto auto auto minmax(min-content,1fr) auto auto auto auto}#records{justify-self:stretch;width:auto}}
 /* ---- taller ---- */
 #taller{--tono:#ffb54d;position:fixed;inset:0;z-index:7;display:flex;flex-direction:column;gap:12px;padding:max(16px,env(safe-area-inset-top)) max(clamp(14px,3vw,40px),env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom));background:#0f1216;color:#fff;font:400 16px/1.4 Archivo,Arial,sans-serif}#taller[data-mapa=jungla]{--tono:#a5e667}#taller[data-mapa=nieve]{--tono:#93d9ff}#taller[data-mapa=gracia]{--tono:#ff9a62}
 #taller button{border:0;border-radius:4px;background:#262c35;font-weight:500}#taller button:hover{background:#333b46}#taller header{display:flex;align-items:center;gap:14px}#taller h2{margin:0;font-size:24px;font-weight:600;white-space:nowrap}#taller-nombre{flex:1;max-width:380px;border:0;background:#1d2229;font-size:17px}#cerrar-taller{margin-left:auto}
@@ -149,6 +154,7 @@ input[type=color]{width:52px;flex:none;padding:3px}.panel span input[type=text]{
     <div id="sala-cabeza"><p>Sala <strong id="sala-clave"></strong></p><button id="sala-invitar">Invitar</button><button id="sala-salir">Salir</button></div>
     <ol id="sala-gente"></ol><p id="sala-dice" role="status"></p>
   </section>
+  <section id="records" aria-label="Récords" hidden><h3 id="records-pista"></h3><ol id="records-tabla"></ol><p id="records-nota">Nadie la ha corrido todavía.</p><p>¿Quién va al volante?</p><div id="records-pilotos" class="pilotos"></div></section>
   <div id="pistas" role="group" aria-label="Elige pista"></div>
   <section id="reto" aria-label="Reto diario" hidden>
     <div id="reto-pista"><div id="reto-dibujo"></div><p id="reto-datos"></p></div>
@@ -184,7 +190,7 @@ input[type=color]{width:52px;flex:none;padding:3px}.panel span input[type=text]{
   <p>Tres carreras contra cinco pilotos. Suman 10, 7, 5, 3, 2 y 1 puntos. Quien gana se lleva un coche para usarlo en todos los mapas.</p>
   <div id="copas-lista"></div>
 </div>
-<div id="pausa" class="cristal" role="dialog" aria-label="Pausa" hidden><h2>Pausa</h2><button id="pausa-seguir" class="boton naranja">Seguir</button><button id="pausa-otra" class="boton">Reiniciar</button><button id="pausa-salir" class="boton">Salir al menú</button></div>
+<div id="pausa" class="cristal" role="dialog" aria-label="Pausa" hidden><h2>Pausa</h2><button id="pausa-seguir" class="boton naranja">Seguir</button><button id="pausa-otra" class="boton">Reiniciar</button><label>Sensibilidad del volante <span><input id="pausa-giro" type="range" min="50" max="250" step="5"><b id="pausa-giro-v"></b></span></label><button id="pausa-salir" class="boton">Salir al menú</button></div>
 <div id="taller" role="dialog" aria-labelledby="taller-titulo" hidden>
   <header><h2 id="taller-titulo">Crear circuito</h2><input id="taller-nombre" maxlength="28" autocomplete="off" placeholder="Ponle nombre" aria-label="Nombre del circuito"><button id="cerrar-taller">Cerrar</button></header>
   <div id="taller-mapas" role="group" aria-label="Mapa"></div>
@@ -244,7 +250,7 @@ input[type=color]{width:52px;flex:none;padding:3px}.panel span input[type=text]{
 <button id="volver" hidden>Pausa</button>
 <button id="bajar" hidden></button>
 <div id="turbos" hidden aria-label="Turbos guardados"><i></i><i></i><i></i></div>
-<div id="final" class="cristal" role="dialog" aria-label="Resultado" hidden><h2 id="final-t"></h2><ol id="final-l"></ol><p id="final-n"></p><div><button id="final-otra" class="boton naranja">Otra carrera</button><button id="final-menu" class="boton">Menú</button></div></div>
+<div id="final" class="cristal" role="dialog" aria-label="Resultado" hidden><h2 id="final-t"></h2><ol id="final-l"></ol><p id="final-n"></p><div><p id="final-turno" hidden>O pasa el volante: toca un nombre y sale.</p><div id="final-pilotos" class="pilotos" hidden></div><button id="final-otra" class="boton naranja">Otra carrera</button><button id="final-menu" class="boton">Menú</button></div></div>
 <div id="placas"></div>
 <div id="puesto" class="dato" hidden><span></span><small></small></div>
 <div id="velocidad" class="dato" hidden><span>0</span><small> km/h</small></div>

@@ -43,6 +43,7 @@ import { PROPUESTOS, caminoCerrado, crearCircuito, largoDe, mapaDe } from './cir
 import { crearReto } from './reto.js'
 import { crearTaller } from './taller.js'
 import { crearMarcas, grabadora, moverFantasma } from './marcas.js'
+import { crearRecords } from './records.js'
 import { inicial, resolver } from './garaje.js'
 import { crearCampeonatos, nombreDe, GANA, PREMIO, PRECIO } from './campeonato.js'
 import { orden } from './fisicas.js'
@@ -85,7 +86,7 @@ const tienda = {
 interfaz.garaje(perfiles, () => { for (const seis of garaje.values()) seis[0].vestir(perfiles.cfg) }, abierto => { enGaraje = abierto; vista.garaje(abierto); if (!abierto) empezar('desierto', false) }, tienda)
 const guardada = almacen.getItem('carrera-calidad')
 interfaz.opcion('calidad', Object.keys(CALIDADES), CALIDADES[guardada] ? guardada : recomendada(), v => { nivel = v; calidad = CALIDADES[v]; pos.calidad(calidad); luces.calidad(calidad, renderer.capabilities.maxTextureSize, renderer); ciudad.calidad(calidad); mundo.calidad(calidad); peatones.calidad(calidad); manto.calidad(calidad); espejo.calidad(calidad) })
-interfaz.opcion('modo', ['Carreras', 'Modo libre', 'Reto diario', 'Circuitos'], 'Carreras', v => { elegido = v; interfaz.modo(v); interfaz.progreso(partida.guardado) })
+interfaz.opcion('modo', ['Carreras', 'Modo libre', 'Récords', 'Reto diario', 'Circuitos'], 'Carreras', v => { elegido = v; interfaz.modo(v); interfaz.progreso(partida.guardado) })
 let facil; interfaz.opcion('dificultad', ['Fácil', 'Normal'], 'Normal', v => { facil = v === 'Fácil' })
 interfaz.opcion('distancia', Object.keys(DISTANCIAS), 'Corta', v => { distancia = v })
 const medidor = crearMedidor(renderer); interfaz.opcion('medidor', ['No', 'Sí'], 'No', v => medidor.ver(v === 'Sí'))
@@ -149,7 +150,8 @@ const circuitoDe = c => { const k = JSON.stringify(c.puntos); if (!trazados.has(
 const marcas = crearMarcas(almacen, () => document.getElementById('sala-nombre').value.trim() || 'Jugador')
 const correr = (c, solo, fantasma) => empezar(c.mapa, true, { ...c, circuito: c, solo, fantasma })
 // Al repetir se corre contra lo mejor de los dos: el rival de antes o la marca que acabo de hacer
-const mejorDe = op => { const m = marcas.mia(op.circuito.id); return m && (!op.fantasma || m.t < op.fantasma.t) ? { n: 'Tu mejor marca', t: m.t, f: m.f } : op.fantasma }
+const records = crearRecords(almacen)
+const mejorDe = op => { if (!op.circuito.diario) return records.mejor(op.circuito); const m = marcas.mia(op.circuito.id); return m && (!op.fantasma || m.t < op.fantasma.t) ? { n: 'Tu mejor marca', t: m.t, f: m.f } : op.fantasma }
 const metrosDe = c => c.mapa === 'gracia' ? (LARGOS[PROPUESTOS.find(p => p.n === c.n)?.id] ?? 1500) * (c.vueltas ?? 1) : c.metros
 const reto = crearReto({ almacen, marcas, correr: (c, f) => correr(c, true, f), repinta: () => { if (interfaz.enMenu()) interfaz.pintar() }, metros: metrosDe })
 const otroIntento = () => reto.intentos.quedan ? correr(carrera.circuito, true, mejorDe({ circuito: carrera.circuito, fantasma: carrera.batir })) : empezar('desierto', false)
@@ -157,7 +159,7 @@ const taller = crearTaller({ almacen, mapas: MAPAS, foto: interfaz.foto,
   async dibujar(fin) { await ciudad.abrir(); mapa2.editar(ciudad.plano, p => { const camino = caminoCerrado(p, porCalles); return camino && { camino, largo: largoDe(camino) } }, p => { const q = p && caminoCerrado(p, porCalles); if (!q) return fin(null); const n = Math.ceil(q.length / 80); fin({ puntos: p, dib: q.filter((_, i) => i % n === 0).map(([a, b]) => [Math.round(a), Math.round(b)]), largo: Math.round(largoDe(q)) }) }) },
   alGuardar(c, ya, pega) { interfaz.elegirMio(c.id); if (pega) hud.aviso(pega); if (ya) correr(c, false) },
 })
-interfaz.modos(reto, taller, (c, solo) => correr(c, solo, solo ? mejorDe({ circuito: c }) : null))
+interfaz.modos(reto, taller, (c, solo) => correr(c, solo, solo ? mejorDe({ circuito: c }) : null), records)
 // Campeonatos: la carrera que toca de ese mapa
 const correrCopa = m => { const c = copas.siguiente(m); empezar(m, true, { ...c, circuito: c, copa: m }) }
 function podio() {
@@ -182,6 +184,7 @@ function pausar(si) { pausado = si; interfaz.pausa(si, !partidaOnline && (!carre
 document.addEventListener('visibilitychange', () => { if (document.hidden && jugando && !partidaOnline && !carrera.fin) pausar(true) })
 function llegada() {
   const { circuito: c, coches: [yo] } = carrera, total = carrera.plano ? carrera.plano.circuito.largo * carrera.vueltas : carrera.meta - carrera.salida, esta = carrera; carrera.apuntada = true
+  if (!c.diario) { carrera.resultado = records.apuntar(c, yo.fin, cinta.f); return }
   reto.resultado(c, yo.fin, cinta.f, marcas.mia(c.id), total).then(r => { esta.resultado = r })
 }
 
@@ -239,12 +242,13 @@ function cuadro(ms) {
   if (jugando && (controles.accion('menu') || pide.delete('menu'))) pausar(!pausado)
   if (pausado && !partidaOnline) return
   const yo = carrera.coches[0], enCiudad = Boolean(carrera.plano), mando = jugando ? interfaz.mando(Boolean(pie)) : enGaraje ? { gas: -1, giro: 0 } : piloto(yo)
-  if (!yo.modelo) yo.tipo = coches[0].tipo; if (carrera.circuito?.diario) yo.tune = carrera.serie ??= resolver(inicial(), carrera.mapa.vehiculos[0], ultimo).tune; // el mismo coche para todos
+  if (!yo.modelo) yo.tipo = coches[0].tipo; if (carrera.solo) yo.tune = carrera.serie ??= resolver(inicial(), carrera.mapa.vehiculos[0], ultimo).tune; // el mismo coche para todos
   else if (!yo.modelo) yo.tune = temas.llueve && coches[0].tune ? { ...coches[0].tune, agarre: coches[0].tune.agarre * .82 } : coches[0].tune
   const toca = a => controles.accion(a) || pide.delete(a)
   if (jugando) {
     if (toca('mapa')) return abrirMapa()
     if (toca('recolocar') && !partida.guion) { if (pie) { pie = bajarse(yo, ...terreno(yo)) ?? pie; pie.tunel = yo.tunel; partida.bajar(pie) } else recolocar(yo) }
+    if (toca('reiniciar') && carrera.solo && !carrera.circuito.diario) return repetir()
     if (toca('bajar') && carrera.modo === 'libre' && carrera.lista !== false && !partida.guion) cambiarDePie(yo)
     if (toca('mision')) partida.mision()
     if (toca('claxon')) partida.claxon()
@@ -284,7 +288,7 @@ function cuadro(ms) {
     if (!i) c = propio // el del garaje, aunque lleves otro
     const lejos = c.s - foco.s
     coches[i].grupo.visible = enGaraje ? i === 0 : enCiudad ? Math.hypot(c.x - foco.x, lejos) < 400 : lejos > (pie ? -600 : -25) && lejos < 600
-    if (c.fantasma && (Math.hypot(c.x - foco.x, lejos) < 6.5 || carrera.espera > 0)) coches[i].grupo.visible = false // no se atraviesa: se aparta de la vista
+    if (c.fantasma && (Math.hypot(c.x - foco.x, lejos) < 6.5 || carrera.espera > 0 || carrera.batir.f.length < 6)) coches[i].grupo.visible = false // no se atraviesa: se aparta de la vista
     if (!coches[i].grupo.visible) return
     coches[i].colocar(c, base, dt, Math.hypot(c.x - foco.x, lejos), calidad.rocas, enCiudad ? (x, y) => (c.tunel ?? carrera.plano).enMalla(x, y) : (x, s) => carrera.pisado.enMalla(x - centro(s), s))
     polvo.soltar(c, carrera.mapa.colores, dt)

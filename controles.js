@@ -1,9 +1,11 @@
 // Entrada única: volante, mando y teclado dan siempre { giro: -1..1, gas: -1..1 }. El cambio es automático.
 // Los ejes no se dan por sabidos: el asistente mira cuál se mueve en cada paso y guarda su recorrido real.
 const limitar = (n, a, b) => Math.min(b, Math.max(a, n)), CLAVE = 'carrera-controles'
-export const TECLAS = { acelerar: ['ArrowUp', 'KeyW'], frenar: ['ArrowDown', 'KeyS'], izquierda: ['ArrowLeft', 'KeyA'], derecha: ['ArrowRight', 'KeyD'], recolocar: ['KeyR'], bajar: ['KeyE'], mapa: ['KeyM'], atacar: ['KeyF'], apuntar: ['KeyC'], arma: ['KeyQ'], mision: ['KeyG'], mano: ['Space'], turbo: ['ShiftLeft', 'KeyN'], claxon: ['KeyH'], radio: ['KeyT'], saludar: ['Digit1'], bailar: ['Digit2'], animar: ['Digit3'], correr: ['ShiftLeft', 'ShiftRight'], menu: ['Escape'] }
+export const TECLAS = { acelerar: ['ArrowUp', 'KeyW'], frenar: ['ArrowDown', 'KeyS'], izquierda: ['ArrowLeft', 'KeyA'], derecha: ['ArrowRight', 'KeyD'], recolocar: ['KeyR'], reiniciar: ['Backspace'], bajar: ['KeyE'], mapa: ['KeyM'], atacar: ['KeyF'], apuntar: ['KeyC'], arma: ['KeyQ'], mision: ['KeyG'], mano: ['Space'], turbo: ['ShiftLeft', 'KeyN'], claxon: ['KeyH'], radio: ['KeyT'], saludar: ['Digit1'], bailar: ['Digit2'], animar: ['Digit3'], correr: ['ShiftLeft', 'ShiftRight'], menu: ['Escape'] }
 export const deSerie = () => ({ muerta: 1, sensibilidad: 100, linealidad: 100, invertir: false, vibrar: true, teclas: structuredClone(TECLAS), aparatos: {} })
-const BOTON = { bajar: 2, atacar: 5, apuntar: 4, arma: 15, mision: 1, claxon: 10, mano: 0, turbo: 5, correr: 0, bailar: 12, saludar: 13, radio: 14 } // círculo en el G29, X o cuadrado en un mando
+const BOTON = { bajar: 2, atacar: 5, apuntar: 4, arma: 15, mision: 1, claxon: 10, mano: 0, reiniciar: 8, turbo: 5, correr: 0, bailar: 12, saludar: 13, radio: 14 } // X o cuadrado en un mando
+// G29: turbo en el círculo (2), la leva izquierda (5) o el centro de la rueda roja (23); bajar del coche pasa a L2 (7)
+const BOTON_VOLANTE = { turbo: [2, 5, 23], bajar: 7 }
 const ES_VOLANTE = /wheel|c24f|c260|c262|c266|c267|c29b|driving force/i
 
 // Lo que se supone de un aparato sin calibrar. G29: 0 volante, 2 gas, 5 freno, medido en el PC de Francesc
@@ -56,6 +58,7 @@ export function crearControles(almacen, leer = () => navigator.getGamepads?.() ?
   const mandos = () => { try { bloqueado = false; return [...leer()].filter(Boolean) } catch { bloqueado = true; return [] } }
   // Manda el calibrado; si no, el volante; si no, un mando normal. El resto de aparatos (palancas de vuelo...) se ignora
   function elegido() { const l = mandos().map(g => ({ g, m: cfg.aparatos[g.id] ?? mapaInicial(g) })).filter(x => x.m); return l.find(x => cfg.aparatos[x.g.id]) ?? l.find(x => x.m.tipo === 'Volante') ?? l[0] ?? null }
+  const boton = a => { const e = elegido(); return Boolean(e) && [e.m[a] ?? (e.m.tipo === 'Volante' ? BOTON_VOLANTE[a] : null) ?? BOTON[a]].flat().some(i => e.g.buttons[i]?.pressed) }
   const pulsada = a => cfg.teclas[a].some(k => teclas.has(k))
   return {
     get cfg() { return cfg }, mandos,
@@ -69,9 +72,9 @@ export function crearControles(almacen, leer = () => navigator.getGamepads?.() ?
       const { g, m } = e, crudo = leerGiro(g, m.giro), freno = leerPedal(g, m.freno, vistos), gas = leerPedal(g, m.gas, vistos)
       return { nombre: m.tipo, id: g.id, supuesto: m.supuesto, crudo, giro: curva(crudo, cfg, m.tipo === 'Mando' ? .1 : 0), gas: freno > .02 ? -freno : gas, pedales: [gas, freno], fino: true, g, palanca: m.tipo === 'Mando' ? [Math.abs(g.axes[0]) > .15 ? g.axes[0] : 0, Math.abs(g.axes[1]) > .15 ? -g.axes[1] : 0] : null }
     },
-    sostiene: a => pulsada(a) || Boolean(elegido()?.g.buttons[BOTON[a]]?.pressed),
+    sostiene: a => pulsada(a) || boton(a),
     // Acciones de un toque: devuelve true solo al pulsar
-    accion(a) { const e = elegido(), v = pulsada(a) || Boolean(e?.g.buttons[e.m[a] ?? BOTON[a]]?.pressed), r = v && !antes[a]; antes[a] = v; return r },
+    accion(a) { const v = pulsada(a) || boton(a), r = v && !antes[a]; antes[a] = v; return r },
     // Vibración real, solo si el aparato la tiene. El G29 no la ofrece en el navegador
     vibrar(f) { const e = elegido(), v = e?.g.vibrationActuator; if (!cfg.vibrar || !v?.playEffect) return false; v.playEffect('dual-rumble', { duration: 140, strongMagnitude: limitar(f, 0, 1), weakMagnitude: limitar(f * .6, 0, 1) }).catch(() => {}); return true },
     estado() {

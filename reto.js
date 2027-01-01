@@ -47,7 +47,6 @@ export function crearReto({ almacen, marcas, correr, repinta, metros }) {
     // Qué enseñar al llegar: { titulo, filas: [[puesto, nombre, tiempo, mío]], nota }
     async resultado(c, t, f, antes, total) {
       const { mejor, subida } = await marcas.guardar(c, t, f), solo = [...antes && !mejor ? [['', 'Tu mejor marca', tiempo(antes.t), false]] : [], ['', 'Ahora', tiempo(t), true], ...antes && mejor ? [['', 'Antes', tiempo(antes.t), false]] : []]
-      if (!c.diario) return { titulo: mejor && antes ? '¡Marca batida!' : tiempo(t), filas: solo, nota: mejor ? 'Guardada como tu mejor marca.' : `A ${tiempo(t - antes.t)} de tu mejor marca.` }
       pedida = 0; const { filas, error } = await marcas.tabla(c.id, total), yo = filas.findIndex(q => q.yo), record = yo === 0 && mejor, q = intentos.estado, cola = q.quedan ? ` Te queda${q.quedan > 1 ? 'n' : ''} ${q.quedan}.` : q.extra ? ' Vuelve mañana.' : ' En el menú puedes ganar un intento más.'
       return { titulo: record ? '¡Récord del día!' : mejor && antes ? '¡Marca batida!' : tiempo(t), filas: filas.length ? [...filas.slice(0, 5).map((q, i) => [i + 1 + '.º', q.n, tiempo(q.t), q.yo]), ...yo > 4 ? [[yo + 1 + '.º', filas[yo].n, tiempo(filas[yo].t), true]] : [], ...!mejor || yo < 0 ? [['', 'Ahora', tiempo(t), yo < 0]] : []] : solo,
         nota: (subida === false ? FALLO[error] ?? 'Marca guardada en este aparato, pero no en la clasificación.' : record ? 'Nadie más rápido hoy.' : mejor ? 'Marca subida a la clasificación.' : 'Esta vez no la has mejorado.') + cola }

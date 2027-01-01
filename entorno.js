@@ -2,6 +2,7 @@
 import { DataTexture, DataUtils, HalfFloatType, EquirectangularReflectionMapping, LinearFilter, PMREMGenerator, Color, SRGBColorSpace, Vector3 } from 'three'
 import { conReflejos } from './materiales.js'
 import { dirSol } from './luces.js'
+import { conLuz } from './luz_calle.js'
 import { fotoCielo, giroFoto } from './cielo.js'
 
 const W = 1024, H = 512
@@ -43,6 +44,6 @@ export function crearEntorno(renderer) {
       hechos.set(mapa, filtro.fromEquirectangular(t).texture); t.dispose()
     }
     // Material a material y no con scene.environment, que ignoraría envMapIntensity
-    for (const m of [...conReflejos(), ...otros]) { m.envMap = hechos.get(mapa); m.needsUpdate = true }
+    for (const m of [...conReflejos(), ...otros]) { conLuz(m); m.envMap = hechos.get(mapa); m.needsUpdate = true }
   } }
 }

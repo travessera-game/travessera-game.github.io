@@ -12,7 +12,7 @@ export function mapaCromo() {
 }
 
 const lector = new TextureLoader(), hojas = new Map()
-const hoja = n => { if (!hojas.has(n)) hojas.set(n, ['m', 'd'].map(c => { const t = lector.load(new URL(`texturas/${n}_${c}.webp`, import.meta.url).href); t.anisotropy = 8; return t })); return hojas.get(n) }
+export const hoja = n => { if (!hojas.has(n)) hojas.set(n, ['m', 'd'].map(c => { const t = lector.load(new URL(`texturas/${n}_${c}.webp`, import.meta.url).href); t.anisotropy = 8; return t })); return hojas.get(n) }
 // Lo que ensucia cada mapa, común a todos los coches
 const mapa = { uSuciedad: { value: new Color() }, uPosado: { value: new Color() }, uCuanta: { value: 0 }, uCuantoPosado: { value: 0 }, uOxido: { value: 1 }, uMojado: { value: 0 }, uSol: { value: new Vector3(0, 1, 0) } }
 export function ensuciar({ suciedad, arriba, oxido, terreno }, sol) {

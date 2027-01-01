@@ -106,12 +106,12 @@ export default {
   agarre: 8, agarreCharco: 3.5, frenoCharco: .4, blando: 0, mediaPista: 7.5, limite: 6.4,
   curvas: .3, desnivel: 1.6, salto: 0, charco: [1.8, 3.5],
   vehiculos: ['urbano', 'taxi', 'furgoneta', 'urbano', 'taxi', 'urbano'], oxido: .12,
-  foto: 'nubes', nubes: 0.38, grado: [1.06, 1.05, .24, 0xdfe2ee], // grado: saturación, contraste, viñeta y tono de las sombras
+  foto: 'nubes', nubes: 0.38, grado: [1.02, 1.02, .24, 0xdfe2ee], // grado: saturación, contraste, viñeta y tono de las sombras
   terreno: { manto: [0, 0, 0, 0], dunas: 0, grano: .12, hierbaCentral: 0, urbano: true }, huella: 0x26272a,
   suciedad: { color: 0x7d776c, cantidad: .3 }, arriba: { color: 0x9a9488, cantidad: .12 },
   bruma: { color: 0xe6dfd0, cerca: 90, lejos: 460, densa: .0007, alto: 14 }, sol: { alto: 47, giro: -22, color: 0xffecd0, fuerza: 4.7, cielo: 0xdfe8f6, suelo: 0xc2ad90, ambiente: 1.3 }, agua: { hondo: 0x3a4147, luz: 0xffffff, turbia: .3 }, sierra: { tipo: 'cerro', alto: 210, colores: [0x5c7a56, 0x7d9670] },
   colores: { cielo: 0x5fb0e8, suelo: [0xa19c93, 0xb1aca2, 0xbfbab0], pista: [0x4c4d50, 0x565759, 0x616264], charco: 0x7f9bb0, polvo: 0xb7b2a8 },
-  vegetal: { corteza: [0x5a5145, 0xa39a86], tinte: 0xf2f4e6, posa: 0x8a8374, cuanto: [.15, 0, 0, .6] },
+  vegetal: { corteza: [0x5a5145, 0xa39a86], tinte: 0xd2dcb4, posa: 0x8a8374, cuanto: [.15, 0, 0, .6] },
   especies: [
     { ...comun, geos: fincas, paso: 10, desde: 12.8, hasta: 12.8, alcance: 460, hueco: cruce, tintes: [0xe6c088, 0xe0a98e, 0xf0e4c6, 0xe5bfae, 0xc9d0b0, 0xd8cdba, 0xcf9468, 0xdcb56a] },
     { ...comun, geos: ROTULOS.slice(0, 8).map((_, i) => rotulo(i, 5.2, .65, 3.75, 1.25)), material: 'rotulos', paso: 10, desde: 12.8, hasta: 12.8, alcance: 260, hueco: cruce },

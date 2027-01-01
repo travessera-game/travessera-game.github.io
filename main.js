@@ -1,5 +1,5 @@
 // Une todos los módulos: aquí solo está el arranque y el bucle del juego
-import { ACESFilmicToneMapping, PCFSoftShadowMap, Scene, Vector3, WebGLRenderer } from 'three'
+import { ACESFilmicToneMapping, AgXToneMapping, PCFSoftShadowMap, Scene, Vector3, WebGLRenderer } from 'three'
 import { conFoto } from './cielo.js'
 import { crearMedidor } from './medidor.js'
 import { MAPAS } from './escenarios/index.js'
@@ -14,6 +14,7 @@ import { pintarMapa } from './materiales.js'
 import { moverTerreno } from './terreno.js'
 import { centro, rumbo } from './trazado.js'
 import { crearLuces } from './luces.js'
+import { luzDeMapa } from './luz_calle.js'
 import { crearEntorno } from './entorno.js'
 import { crearPosprocesado } from './posprocesado.js'
 import { crearMundo } from './mundo.js'
@@ -97,7 +98,7 @@ interfaz.opcion('peatones', Object.keys(DENSIDADES), 'Normal', peatones.densidad
 interfaz.opcion('trafico', Object.keys(TRAFICOS), 'Normal', trafico.densidad)
 
 function alumbrar(mapa) {
-  const m = conFoto(temas.aire(conHora(mapa, hora)), hora === 'Noche'); pintarMapa(m); entorno.pintarMapa(m, ciudad.conReflejo()); luces.pintarMapa(m); niebla.pintarMapa(m, luces.sol); ciudad.faroles.encender(hora === 'Noche')
+  const m = conFoto(temas.aire(conHora(mapa, hora)), hora === 'Noche'); pintarMapa(m); entorno.pintarMapa(m, ciudad.conReflejo()); luces.pintarMapa(m); luzDeMapa(m, hora, luces.sol); renderer.toneMapping = m.ciudad ? AgXToneMapping : ACESFilmicToneMapping; renderer.toneMappingExposure = m.ciudad ? 1.2 : 1; niebla.pintarMapa(m, luces.sol); ciudad.faroles.encender(hora === 'Noche')
 }
 // op: en las salas { distancia, semilla, amigos, sitio }; en un circuito con nombre, sus datos y { circuito, solo, fantasma: { n, t, f } }
 // La gráfica prepara los materiales con la pantalla de carga puesta: antes el juego se quedaba clavado unos segundos al salir

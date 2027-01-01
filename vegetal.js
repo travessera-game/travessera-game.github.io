@@ -3,10 +3,10 @@ import { Color, DoubleSide, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPa
 import { RELIEVES } from './rocas_material.js'
 import { FUNDIDO, LUZ_DENTRO } from './rocas_material.js'
 const lector = new TextureLoader(), tex = (f, srgb) => { const t = lector.load(new URL('texturas/' + f, import.meta.url).href); t.anisotropy = 8; t.flipY = false; if (srgb) t.colorSpace = SRGBColorSpace; return t }
-const u = { uHojaC: { value: tex('hojas_c.webp', true) }, uHojaF: { value: tex('hojas_f.webp') }, uRel: { value: RELIEVES.fractura }, uVT: { value: 0 }, uCorteza: { value: [new Color(), new Color()] }, uTinte: { value: new Color() }, uPosa: { value: new Color() }, uCuanto: { value: new Vector4() } }
+const u = { uHojaC: { value: tex('hojas_c.webp', true) }, uHojaF: { value: tex('hojas_f.webp') }, uRel: { value: RELIEVES.fractura }, uVT: { value: 0 }, uCorteza: { value: [new Color(), new Color()] }, uTinte: { value: new Color() }, uPosa: { value: new Color() }, uCuanto: { value: new Vector4() }, uUrbano: { value: 0 } }
 export const vegetal = {
   // cuanto: x = musgo en troncos, y = nieve encima, z = polvo abajo, w = fuerza del viento
-  pintarMapa({ vegetal: v }) { u.uCorteza.value.forEach((c, i) => c.set(v.corteza[i])); u.uTinte.value.set(v.tinte); u.uPosa.value.set(v.posa); u.uCuanto.value.set(...v.cuanto) },
+  pintarMapa({ vegetal: v, ciudad }) { u.uUrbano.value = ciudad ? 1 : 0; u.uCorteza.value.forEach((c, i) => c.set(v.corteza[i])); u.uTinte.value.set(v.tinte); u.uPosa.value.set(v.posa); u.uCuanto.value.set(...v.cuanto) },
   mover(t) { u.uVT.value = t },
 }
 const VERTICE = /* glsl */`#include <common>
@@ -21,7 +21,7 @@ export function materialVegetal() {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u)
     s.vertexShader = s.vertexShader.replace('#include <common>', VERTICE).replace('#include <begin_vertex>', VIENTO)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHojaC, uHojaF, uRel; uniform vec3 uCorteza[2], uTinte, uPosa; uniform vec4 uCuanto; varying vec2 vHoja; varying vec4 vVeg; varying vec3 vNorV, vPosV; flat varying vec3 vTramo; vec3 traslucida = vec3(0.);')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHojaC, uHojaF, uRel; uniform vec3 uCorteza[2], uTinte, uPosa; uniform vec4 uCuanto; uniform float uUrbano; varying vec2 vHoja; varying vec4 vVeg; varying vec3 vNorV, vPosV; flat varying vec3 vTramo; vec3 traslucida = vec3(0.);')
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + LUZ_DENTRO)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + FUNDIDO)
       .replace('#include <color_fragment>', /* glsl */`
@@ -36,11 +36,11 @@ export function materialVegetal() {
           cV = mix(vec3(.055, .125, .045), vec3(.15, .27, .10), costilla) * (.75 + .5 * r1); cV = mix(cV, vec3(.30, .24, .13), smoothstep(.62, .8, r1) * .6 * (1. - smoothstep(.2, 1.4, vPosV.y))); cV = mix(cV, vec3(.85, .78, .6), pua * (1. - smoothstep(14., 40., vTramo.z)));
           pendV = (texture2D(uRel, vHoja * vec2(1., 1.6)).rg * 2. - 1.) * .4; rugV = .62; traslucida = cV * vec3(.7, 1., .3) * .5;
         } else {
-          vec3 g1 = texture2D(uRel, vHoja * vec2(1., .55)).rgb, g2 = texture2D(uRel, vHoja * vec2(3., 1.1) + .3).rgb; float h = g1.b * .6 + g2.b * .4;
+          vec3 g1 = texture2D(uRel, vHoja * vec2(1., .55)).rgb, g2 = texture2D(uRel, vHoja * vec2(3., 1.1) + .3).rgb; float h = mix(g1.b * .6 + g2.b * .4, .5, .55 * uUrbano);
           cV = mix(uCorteza[0], uCorteza[1], smoothstep(.28, .72, h)) * (.55 + .8 * h); pendV = (g1.rg * 2. - 1.) * 1.3 + (g2.rg * 2. - 1.) * .8; rugV = .92;
           float musgo = uCuanto.x * smoothstep(.35, .75, nV.y * .4 + g1.b * .7 + nV.x * .25 + .25 * (1. - smoothstep(0., 6., vPosV.y))); cV = mix(cV, vec3(.105, .125, .06) * (.45 + .9 * g2.b), musgo * .8); rugV = mix(rugV, 1., musgo);
         }
-        cV *= mix(.32, 1., vVeg.r);
+        cV *= mix(.32 + .26 * uUrbano, 1., vVeg.r); if (hoja && uUrbano > .5) cV *= mix(vec3(.86, .92, .80), vec3(1.18, 1.10, 1.02), fract(vVeg.a * 5.3));
         float nieveV = uCuanto.y * smoothstep(.62, .98, nV.y * (hoja ? .92 : .9) + (hoja ? texture2D(uHojaF, vHoja).g - .5 : 0.) * .9 + (texture2D(uRel, vPosV.xz * .23 + vPosV.y * .11).b - .5) * .8 + (fract(vVeg.a * 7.) - .5) * .3);
         cV = mix(cV, uPosa, nieveV); rugV = mix(rugV, .7, nieveV); traslucida = mix(traslucida, uPosa * .35, nieveV); pendV *= 1. - .6 * nieveV;
         cV = mix(cV, uPosa, uCuanto.z * (1. - smoothstep(0., .9, vPosV.y)) * .7);

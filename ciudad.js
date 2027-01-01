@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { materiales, sombraHojas } from './materiales.js'
 import { cargar } from './rocas.js'
+import { hoja } from './pintura.js'
 import { MODELOS, MOTOS } from './trafico.js'
 import { cargarAparcados, posar, repartirAparcados } from './aparcados.js'
 import { INTERIOR } from './interiores.js'
@@ -17,6 +18,7 @@ import { dibujarTunel, fosos } from './tunel_vista.js'
 import { crearPlano, LADO } from './plano.js'
 import { calles, FOSO, HUECO, PISOS, texturasPiso } from './ciudad_calles.js'
 import { enCircuito } from './fisicas_ciudad.js'
+import { conLuz, prepararLuz } from './luz_calle.js'
 
 const GRUPO = LADO * 2, dir = f => new URL('ciudad/' + f, import.meta.url).href
 const json = f => fetch(dir(f)).then(r => { if (!r.ok) throw new Error(f + ': ' + r.status); return r.json() })
@@ -25,17 +27,65 @@ const descomprimir = async b64 => JSON.parse(await new Response(new Blob([Uint8A
 // Piedra labrada en marcos y cornisas, y ladrillo en los edificios de obra vista que son una sola pieza
 const VETA = /* glsl */`
   { vec3 aC = abs(vCara); vec2 pV = aC.y > .6 ? vSitio.xz : aC.x > aC.z ? vSitio.zy : vSitio.xy; float v1 = texture2D(uRel, pV * .9).b, v2 = texture2D(uRel, pV * vec2(.21, .13) + .4).b;
-    if (vCristal > 3.5) { vec2 q = pV / vec2(.26, .068); q.x += .5 * mod(floor(q.y), 2.); vec2 b = abs(fract(q) - .5), w = fwidth(q); float junta = max(smoothstep(.46 - w.x, .49, b.x), smoothstep(.40 - w.y, .47, b.y)) * (1. - smoothstep(.35, .9, w.y)), t = fract(sin(dot(floor(q), vec2(127.1, 311.7))) * 43758.5); diffuseColor.rgb *= mix(.95, .68 + .62 * t, 1. - smoothstep(.35, .9, w.y)) * (.82 + .36 * v1); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .38, .32) * (.7 + .4 * v2), junta); }
-    else if (vCristal == 1.) diffuseColor.rgb *= (.74 + .34 * v1 + .22 * v2) * (1. - .22 * smoothstep(.55, .75, v2) * (1. - aC.y)); }`
-// Pared: la textura de Blender más lo que solo se ve a escala de edificio: manchas grandes, chorretones y grano fino de cerca
-function pared(s) {
-  s.uniforms.uRel = { value: RELIEVES.fractura }
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uRel;').replace('#include <map_fragment>', /* glsl */`
-    vec2 uvW = vMapUv; float n1 = texture2D(uRel, uvW * vec2(.23, .19)).b, n2 = texture2D(uRel, uvW * vec2(.061, .047) + .37).b, cho = texture2D(uRel, vec2(uvW.x * 1.7, uvW.y * .045)).b, lejos = length(vViewPosition);
+    if (vCristal > 3.5 && vCristal < 5.) { vec2 q = pV / vec2(.26, .068); q.x += .5 * mod(floor(q.y), 2.); vec2 b = abs(fract(q) - .5), w = fwidth(q); float junta = max(smoothstep(.46 - w.x, .49, b.x), smoothstep(.40 - w.y, .47, b.y)) * (1. - smoothstep(.35, .9, w.y)), t = fract(sin(dot(floor(q), vec2(127.1, 311.7))) * 43758.5); diffuseColor.rgb *= mix(.95, .68 + .62 * t, 1. - smoothstep(.35, .9, w.y)) * (.82 + .36 * v1); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .38, .32) * (.7 + .4 * v2), junta); }
+    else if (vCristal == 5.) { // persiana metálica: lamas, polvo y, en la mitad, grafiti
+      float la = abs(fract(pV.y / .085) - .5), wl = fwidth(pV.y / .085); diffuseColor.rgb = mix(vec3(.40, .40, .39), vAzar < .35 ? vec3(.22, .25, .26) : vAzar < .5 ? vec3(.16, .22, .17) : vec3(.40, .40, .39), .8) * (.72 + .5 * v2) * (.85 + .3 * v1) * mix(1., .55 + .55 * smoothstep(.02, .3, la), 1. - smoothstep(.3, 1., wl));
+      if (fract(vAzar * 7.7) < .55) { float s1 = fract(vAzar * 31.), s2 = fract(vAzar * 57.); vec2 g = vec2(pV.x + s1 * 9., pV.y * 1.2 + s2 * 5.); g += .22 * vec2(sin(g.y * 5.1 + s1 * 6.), sin(g.x * 4.3 + s2 * 6.)) + .09 * vec2(sin(g.y * 11.), cos(g.x * 13.));
+        float letra = abs(sin(g.x * 3.6) * .62 + cos(g.y * 3.1 + s1 * 3.) * .5), zona = smoothstep(.30, .45, pV.y) * (1. - smoothstep(1.55 + .5 * s2, 1.7 + .5 * s2, pV.y)), rel = step(.34, letra) * zona, bor = (1. - smoothstep(.030, .055, abs(letra - .34))) * zona;
+        vec3 tinta = s1 < .25 ? vec3(.52, .08, .12) : s1 < .45 ? vec3(.06, .20, .46) : s1 < .6 ? vec3(.10, .36, .22) : s1 < .78 ? vec3(.62, .60, .56) : vec3(.60, .32, .06);
+        if (s2 < .55) diffuseColor.rgb = mix(diffuseColor.rgb, tinta * (.6 + .5 * pV.y) * (.8 + .4 * v1), rel * .88); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025), bor * .9); } }
+    else if (vCristal == 1.) { float v3 = texture2D(uRel, pV * 3.7).b, lava = smoothstep(.5, .74, texture2D(uRel, vec2(pV.x * .8, pV.y * .09)).b) * (1. - aC.y);
+      diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.25)) * .80 * (.80 + .22 * v1 + .18 * v2) * (.92 + .16 * v3) * (1. - .14 * lava) * (1. - .14 * smoothstep(.55, .75, v2)); diffuseColor.rgb *= vCara.y < -.5 ? vec3(.62, .58, .52) : vCara.y > .5 ? vec3(.58, .56, .52) : vec3(1.); } }`
+// Pared: la textura de Blender más lo que solo se ve a escala de edificio. Cada finca envejece a su manera (sale de su color):
+// bajos con despiece de sillares, humedad que sube del suelo, pintura comida, parches de obra, desconchados y chorretones
+function pared(tipo) {
+  const liso = /estuco|revoco/.test(tipo), obra = /ladrillo|piedra|sillar|aplacado|mosaico/.test(tipo)
+  return s => {
+    // Los trozos del barrio vienen sin coordenadas de textura (el exportador las quitó): se sacan del sitio y de hacia dónde mira la pared, 4 m por repetición
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nflat varying float vCasa;').replace('#include <uv_vertex>', `#include <uv_vertex>
+      vCasa = fract(sin(dot(floor(color.rg / max(color.r + color.g + color.b, .01) * 22. + .5), vec2(12.9898, 78.233))) * 43758.5453); // el tono de la finca, no su claridad, que cambia de abajo arriba
+      { vec3 nU = normalize(mat3(modelMatrix) * normal), pU = (modelMatrix * vec4(position, 1.)).xyz; vec2 uvU = (abs(nU.y) > .7 ? pU.xz : vec2(dot(pU.xz, normalize(vec2(nU.z, -nU.x) + vec2(1e-5, 0.))), pU.y)) / 4.; ${{ esgrafiado: 'uvU *= 1.8;', sillar: 'uvU *= 1.35;', piedra: 'uvU *= 1.2;', mosaico: 'uvU *= 2.;' }[tipo] ?? ''} vMapUv = uvU;
+        #ifdef USE_NORMALMAP
+          vNormalMapUv = uvU;
+        #endif
+        #ifdef USE_ROUGHNESSMAP
+          vRoughnessMapUv = uvU;
+        #endif
+      }`)
+    s.uniforms.uRel = { value: RELIEVES.fractura }
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uRel; flat varying float vCasa; float altoP = 0., hondoP = 0., mojaP = 0.;').replace('#include <map_fragment>', /* glsl */`
+    vec2 uvW = vMapUv; float n1 = texture2D(uRel, uvW * vec2(.23, .19)).b, n2 = texture2D(uRel, uvW * vec2(.061, .047) + .37).b, cho = texture2D(uRel, vec2(uvW.x * 1.7, uvW.y * .045)).b, lejos = length(vViewPosition), fino = 1. - smoothstep(7., 30., lejos);
+    vec3 pP = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz; altoP = pP.y - texture2D(uLuzC, (vec2(pP.x, -pP.z) - uLuzMarco.xy) / uLuzMarco.zw).a;
+    float casa = vCasa, casa2 = fract(casa * 71.3), vieja = .10 + .75 * pow(fract(casa * 13.7), 1.8);
     // Dos lecturas de la misma textura desplazada 2 m: las juntas casan y el dibujo no se repite
-    vec4 t1 = texture2D(map, uvW), t2 = texture2D(map, uvW + .5); diffuseColor *= mix(t1, t2, smoothstep(.47, .53, n1));
-    diffuseColor.rgb *= (.94 + .24 * n1 + .20 * n2) * (1. - .22 * smoothstep(.56, .74, cho) * smoothstep(.35, .6, n2)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.96, .94, .90), smoothstep(.5, .7, n2));
-    diffuseColor.rgb *= 1. + (texture2D(uRel, uvW * 7.3).b - .5) * .38 * (1. - smoothstep(6., 24., lejos));`)
+    vec2 gxP = dFdx(uvW), gyP = dFdy(uvW); float cualP = smoothstep(.47, .53, n1); vec4 tP = cualP < .5 ? textureGrad(map, uvW, gxP, gyP) : textureGrad(map, uvW + .5, gxP, gyP); if (cualP > .02 && cualP < .98) tP = mix(tP, cualP < .5 ? textureGrad(map, uvW + .5, gxP, gyP) : textureGrad(map, uvW, gxP, gyP), .5 - abs(cualP - .5)); // casi siempre basta una lectura
+    // Estuco pintado: el color de la foto aérea llega apagado, se le devuelve el suyo
+    ${liso || /sillar|esgrafiado|aplacado/.test(tipo) ? 'diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(.3, .5, .2))), diffuseColor.rgb, 1.85), .02) * .88;' : ''}
+    ${tipo === 'esgrafiado' ? 'tP.rgb = mix(tP.rgb, vec3(.66), altoP < 4.2 ? .85 : .35);' : ''}
+    ${tipo === 'sillar' ? 'tP.rgb = mix(tP.rgb, vec3(.78), altoP > 4.3 ? .84 : .55);' : ''}
+    ${obra ? 'diffuseColor *= tP; diffuseColor.rgb *= 1.15;' : 'diffuseColor.rgb *= clamp(mix(vec3(.70), tP.rgb, .35 + .75 * vieja), .12, 1.1) * 1.18;'}
+    float g1 = texture2D(uRel, uvW * 1.9 + .13).b, g2 = fino > 0. ? textureGrad(uRel, uvW * 7.3, gxP * 7.3, gyP * 7.3).b : .5;
+    // Pintura comida por el sol a manchas, con el tono algo cambiado
+    float sol1 = smoothstep(.40, .66, n2), sol2 = smoothstep(.42, .62, n1); diffuseColor.rgb *= mix(.90, 1.06, sol1) * mix(.95, 1.03, sol2); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(1.06, 1., .90), vec3(.94, .99, 1.05), casa2), .7 * (1. - sol1));
+    ${liso ? /* glsl */`
+    // Bajos con el revoco marcado como sillares en más de la mitad de las fincas
+    float bajoP = step(.70, casa) * (1. - smoothstep(3.9, 3.95, altoP)) * step(.75, altoP);
+    if (bajoP > 0.) { vec2 q = vec2(uvW.x * 4. / mix(.85, 1.15, casa2), pP.y / .36); q.x += .5 * mod(floor(q.y), 2.); vec2 d = min(fract(q), 1. - fract(q)) * vec2(.8, .36), w = fwidth(q) * vec2(.8, .36); float ju = 1. - smoothstep(.010, .022 + max(w.x, w.y) * .7, min(d.x, d.y)); ju *= 1. - smoothstep(.06, .25, w.y); hondoP -= ju * .014 * fino; diffuseColor.rgb *= 1. - .24 * ju; diffuseColor.rgb *= .93 + .14 * fract(sin(dot(floor(q), vec2(127.1, 311.7))) * 43758.5); }
+    // Parches de obra repintados de otro tono
+    vec2 cP = vec2(uvW.x * .55, pP.y / 5.5), kP = floor(cP); float aP = fract(sin(dot(kP + casa * 31., vec2(41.3, 289.1))) * 43758.5); vec2 eP = abs(cP - kP - .5) - vec2(.10 + .22 * fract(aP * 7.), .06 + .16 * fract(aP * 19.)) + (n1 - .5) * .10; float par = step(.74, aP) * (1. - smoothstep(0., .012 + fwidth(cP.x), max(eP.x, eP.y)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(.78, 1.20, fract(aP * 53.)) + .012, par * .8);
+    // Desconchados: salta la pintura y asoma el mortero, sobre todo abajo
+    float cae = n2 * .45 + n1 * .35 + g1 * .20 + .05 * (1. - smoothstep(0., 2.4, altoP)), des = smoothstep(.655, .664, cae) * step(.72, vieja); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .30, .26) * (.55 + .9 * g2), des * .9); hondoP -= des * .006 * fino; 
+    ` : ''}
+    // Chorretones de lluvia, humedad que sube de la acera y hollín de los bajos
+    diffuseColor.rgb *= 1. - .34 * vieja * smoothstep(.54, .74, cho) * smoothstep(.30, .6, n2);
+    mojaP = (1. - smoothstep(.15, .5 + 1.5 * n1, altoP)) * smoothstep(.2, .7, vieja); diffuseColor.rgb *= mix(vec3(1.), vec3(.60, .57, .52), mojaP); diffuseColor.rgb *= 1. - .16 * (1. - smoothstep(0., 5., altoP));
+    diffuseColor.rgb *= 1. + (g2 - .5) * .22 * fino + (g1 - .5) * .16 * (1. - smoothstep(25., 80., lejos)); hondoP += ((g2 - .5) * .003 + (g1 - .5) * .005) * fino;`)
+      .replace('#include <normal_fragment_maps>', /* glsl */`
+    float deCerca = 1. - smoothstep(35., 60., length(vViewPosition));
+    if (deCerca > 0.) { vec3 nT = textureGrad(normalMap, vNormalMapUv, dFdx(vMapUv), dFdy(vMapUv)).xyz * 2. - 1.; nT.xy *= normalScale * deCerca; normal = normalize(tbn * nT); }
+    { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(abs(det) * normal - sign(det) * (dFdx(hondoP) * r1 + dFdy(hondoP) * r2)); }`)
+  }
 }
 // Sombra de contacto y churretes: un velo oscuro pegado a la pared alrededor y debajo de cada ventana, balcón y tienda
 const matVelo = new ShaderMaterial({
@@ -46,8 +96,8 @@ const matVelo = new ShaderMaterial({
     void main() {
       vec2 f = max(vCaja.xy - vP, vP - vCaja.zw); if (max(f.x, f.y) < -.03) discard;
       float d = length(max(f, 0.)), abajo = max(0., vCaja.y - vP.y), dentro = 1. - smoothstep(-.05, .12, f.x), largo = .22 + vFondo * .95;
-      float a = .55 * exp(-d / .085) + .50 * dentro * pow(max(0., 1. - abajo / largo), 1.6) * step(1e-4, abajo);
-      float ch = texture2D(uRel, vec2(vM.x * .83, vM.y * .03)).b; a += .24 * smoothstep(.5, .72, ch) * dentro * step(1e-4, abajo) * exp(-abajo / .75);
+      float a = .22 * exp(-d / .085) + .26 * dentro * pow(max(0., 1. - abajo / largo), 1.6) * step(1e-4, abajo);
+      float ch = texture2D(uRel, vec2(vM.x * .83, vM.y * .03)).b; a += .13 * smoothstep(.5, .72, ch) * dentro * step(1e-4, abajo) * exp(-abajo / .75);
       gl_FragColor = vec4(.012, .010, .008, min(a, .72));
     }`,
 })
@@ -83,22 +133,37 @@ export function crearCiudad(escena, renderer, fallo) {
   matPiezas.onBeforeCompile = s => {
     s.uniforms.uRel = { value: RELIEVES.fractura }; s.uniforms.uNoche = NOCHE
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRug, aTinte; varying float vRug; flat varying float vCristal, vAzar, vOficio; varying vec3 vSitio, vMira, vCara;')
-      .replace('#include <color_vertex>', 'vColor = color; vOficio = floor(instanceColor.r); if (aTinte == 1.) vColor = vec3(fract(instanceColor.r), instanceColor.gb);')
+      .replace('#include <color_vertex>', 'vColor = color; vOficio = floor(instanceColor.r); if (aTinte == 1. || aTinte == 6.) vColor = vec3(fract(instanceColor.r), instanceColor.gb);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vRug = aRug; vCristal = aTinte; vSitio = position; vCara = normal; vAzar = fract(sin(dot(floor(instanceMatrix[3].xyz * 5.), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         vec3 rayo = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz - cameraPosition; vMira = vec3(dot(rayo, normalize(instanceMatrix[0].xyz)), rayo.y, dot(rayo, normalize(instanceMatrix[2].xyz)));`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRug; flat varying float vCristal, vAzar, vOficio; varying vec3 vSitio, vMira, vCara; uniform sampler2D uRel;' + INTERIOR)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRug;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (vCristal > 1.5 && vCristal < 3.5) { material.specularColor = vec3(vCristal > 2.5 ? .16 : .17); material.roughness = .05; }') // doble cristal: refleja la calle
       .replace('#include <color_fragment>', '#include <color_fragment>' + VETA)
-      .replace('#include <emissivemap_fragment>', 'if (vCristal > 1.5 && vCristal < 3.5) { vec4 dentro = interior(vCristal > 2.5, vOficio, vAzar, vSitio, normalize(vMira)); diffuseColor.rgb = mix(diffuseColor.rgb, dentro.rgb, dentro.a); totalEmissiveRadiance += dentro.rgb * (1. - dentro.a); }')
+      .replace('#include <emissivemap_fragment>', 'if (vCristal > 1.5 && vCristal < 3.5) { vec4 dentro = interior(vCristal > 2.5, vOficio, vAzar, vSitio, normalize(vMira)); dentro.rgb *= mix(.42, 1., max(uNoche, dentro.a)); diffuseColor.rgb = mix(diffuseColor.rgb, dentro.rgb, dentro.a); totalEmissiveRadiance += dentro.rgb * (1. - dentro.a); }')
   }
+  const pintaPiezas = matPiezas.onBeforeCompile // conLuz lo envuelve después
   // Cornisas y pretiles: la misma piedra gastada
   matMoldura.onBeforeCompile = s => {
     s.uniforms.uRel = { value: RELIEVES.fractura }
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSitio, vCara;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSitio = (modelMatrix * vec4(position, 1.)).xyz; vCara = normal;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSitio, vCara; uniform sampler2D uRel;').replace('#include <color_fragment>', '#include <color_fragment>\n#define vCristal 1.' + VETA)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSitio, vCara; uniform sampler2D uRel;').replace('#include <color_fragment>', '#include <color_fragment>\n#define vCristal 1.\n#define vAzar 0.' + VETA)
   }
-  const conReflejo = [matPiezas]
+  const conReflejo = [matPiezas, matMoldura]
+  // Coches aparcados: lunas, molduras y juntas de puertas salen de la misma plantilla que el coche del jugador, proyectada. En los vértices quedaban a dentelladas
+  const MASCARA = new Map([['COCHE_urbano', 'urbano'], ['COCHE_suv', 'suv'], ['COCHE_furgoneta', 'furgoneta']]), matCoche = n => {
+    const m = new MeshStandardMaterial({ vertexColors: true }), [a, b] = hoja(MASCARA.get(n)); conReflejo.push(m); m.customProgramCacheKey = () => 'aparcado'
+    m.onBeforeCompile = s => { pintaPiezas(s); s.uniforms.uMasc = { value: a }; s.uniforms.uDesg = { value: b }
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMasc, uDesg;').replace('float roughnessFactor = vRug;', `float roughnessFactor = vRug;
+        if (vCristal > 5.) { vec3 nO = normalize(vCara), dx = dFdx(vSitio), dy = dFdy(vSitio); vec2 uv, gx, gy; const vec2 T = vec2(4.8, 6.2);
+          if (abs(nO.z) > .33 && abs(nO.z) > abs(nO.x) * .8) { uv = vec2(vSitio.x + (nO.z > 0. ? 1. : 3.5), 4.1 + vSitio.y); gx = dx.xy; gy = dy.xy; }
+          else if (abs(nO.x) > .55) { uv = vec2(2.4 - vSitio.z, vSitio.y); gx = vec2(-dx.z, dx.y); gy = vec2(-dy.z, dy.y); }
+          else { uv = vec2(2.4 - vSitio.z, 3.1 + vSitio.x); gx = vec2(-dx.z, dx.x); gy = vec2(-dy.z, dy.x); }
+          vec3 ms = textureGrad(uMasc, uv / T, gx / T, gy / T).rgb; float ju = textureGrad(uDesg, uv / T, gx / T, gy / T).g;
+          diffuseColor.rgb *= mix(1., .3, clamp((.5 - ju) * 2.6, 0., 1.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012), ms.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.010, .014, .017), ms.r); roughnessFactor = mix(mix(.28, .7, ms.g), .05, ms.r); }`)}
+    return m
+  }
 
   // Funde los materiales planos de una pieza en una sola geometría
   function fundir(nodo) {
@@ -106,7 +171,7 @@ export function crearCiudad(escena, renderer, fallo) {
     nodo.traverse(o => {
       if (!o.isMesh) return
       const { position: p, normal: n } = o.geometry.attributes, b = pos.length / 3, c = o.material.color, r = o.material.roughness
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); rug.push(r); tin.push({ 'Kit claro': 1, 'Kit piedra': 1, 'Kit ladrillo visto': 4, 'Kit obra': 4, 'Kit vidrio': nodo.name.startsWith('ARQ_Tienda') ? 3 : nodo.name.startsWith('ARQ') ? 2 : 0 }[o.material.name] ?? 0) }
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); rug.push(r); tin.push({ 'Kit claro': 1, 'Kit piedra': 1, 'Kit persiana': nodo.name.startsWith('ARQ_Garaje') ? 5 : 0, 'Kit ladrillo visto': 4, 'Kit obra': 4, 'Kit vidrio': nodo.name.startsWith('ARQ_Tienda') ? 3 : nodo.name.startsWith('ARQ') ? 2 : 0 }[o.material.name] ?? 0) }
       for (const i of o.geometry.index.array) idx.push(i + b)
     })
     return new BufferGeometry().setIndex(idx).setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)).setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3)).setAttribute('color', new BufferAttribute(new Float32Array(col), 3)).setAttribute('aRug', new BufferAttribute(new Float32Array(rug), 1)).setAttribute('aTinte', new BufferAttribute(new Float32Array(tin), 1))
@@ -120,15 +185,17 @@ export function crearCiudad(escena, renderer, fallo) {
       for (const o of [...glb.scene.children]) {
         const m = /^((?:ARQ|PROP|VEG)_.+)_LOD(\d)/.exec(o.name)
         if (m) { if (!piezas.has(m[1])) piezas.set(m[1], { geo: [], malla: [] }); piezas.get(m[1]).geo[m[2]] = fundir(o) }
-        else if (o.name.startsWith('MUESTRA')) { muros = {}; o.traverse(q => { if (q.isMesh) { const t = q.material; t.vertexColors = true; for (const k of ['map', 'normalMap', 'roughnessMap']) if (t[k]) { if (!calidad.efectos) t[k].image = encoger(t[k].image, 1024); t[k].wrapS = t[k].wrapT = RepeatWrapping; t[k].anisotropy = 8 } muros[t.name.slice(4)] = t; t.onBeforeCompile = pared; t.customProgramCacheKey = () => 'pared' } }) }
+        else if (o.name.startsWith('MUESTRA')) { muros = {}; o.traverse(q => { if (q.isMesh) { const t = q.material; t.vertexColors = true; t.roughnessMap = null; t.roughness = .9; for (const k of ['map', 'normalMap']) if (t[k]) { if (!calidad.efectos) t[k].image = encoger(t[k].image, 1024); t[k].wrapS = t[k].wrapT = RepeatWrapping; t[k].anisotropy = calidad.efectos ? 8 : 2 } const n = t.name.slice(4); muros[n] = t; t.onBeforeCompile = pared(n); t.customProgramCacheKey = () => 'pared' + n; t.normalScale.setScalar(/estuco|revoco|hormigon/.test(n) ? 1.5 : 1) } }) }
       }
+      // Persianas y portales que tapan una ventana de planta baja: la misma pieza, aplanada por delante de la pared, que ahí solo tiene el hueco de la ventana
+      for (const n of ['ARQ_Garaje', 'ARQ_Portal_3', 'ARQ_Portal_7']) piezas.set(n + '_f', { malla: [], geo: piezas.get(n).geo.map(g => { const q = g.clone(), p = q.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, -.17 + Math.max(0, p.getZ(i) + .09) * .22); return q }) })
       for (const f of ['V_magnolia', 'V_platano']) plantas[f].forEach((niveles, v) => piezas.set(f + v, { malla: [], arbol: true, geo: niveles.map(g => { const q = g.clone(); q.setAttribute('aTramo', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).map((_, i) => i & 1 ? 1e6 : 0), 2)); return q }) }))
-      for (const n in coches) piezas.set(n, { malla: [], geo: coches[n] })
+      for (const n in coches) piezas.set(n, { malla: [], geo: coches[n].map(g => { const q = g.clone(), { aRug: r, color: c, aTinte: t } = q.attributes, luna = MASCARA.has(n); t.array.forEach((v, i, a) => { a[i] = v || luna && c.getX(i) > .01 && c.getX(i) < .014 ? 6 : 0; if (a[i]) r.setX(i, .32) }); return q }), mat: MASCARA.has(n) ? matCoche(n) : undefined }) // 6 = chapa: toma el color de la copia, pero no envejece como la piedra
       aparcados = repartirAparcados(plano)
       // La bombilla de cada farola es lo más alto de su pieza
       const bombilla = n => { const q = piezas.get(n).geo[0].attributes.position; let alto = 0; for (let i = 0; i < q.count; i++) alto = Math.max(alto, q.getY(i)); let x = 0, z = 0, k = 0; for (let i = 0; i < q.count; i++) if (q.getY(i) > alto - .45) { x += q.getX(i); z += q.getZ(i); k++ } return [x / k, -z / k, alto - .25] }, B = ['PROP_Farola', 'PROP_Torre_llum'].map(bombilla)
       faroles.poner(farolas.filter(([x, y]) => plano.calle(x, y).borde > -.8).map(([x, y, g, t]) => { const [a, b, h] = B[t], s = plano.altura(x, y); return [x + a * Math.cos(g) - b * Math.sin(g), y + a * Math.sin(g) + b * Math.cos(g), s + h, s] }))
-      return plano
+      return prepararLuz(plano).then(() => plano)
     })
   }
 
@@ -157,7 +224,7 @@ export function crearCiudad(escena, renderer, fallo) {
           else if (n.startsWith('REF_MOL')) { o.material = matMoldura; t.molduras.push({ o, x: cx, y: cy }) }
           else if (n === 'Calzada' || n === 'Acera') o.material = calles[n]
           else if (n === 'Plataforma unica') o.material = calles.Plataforma
-          else { o.material.onBeforeCompile = piso; o.material.customProgramCacheKey = () => 'piso'; o.material.roughness = .95; o.material.metalness = 0; o.material.map.anisotropy = 4; renderer.initTexture(o.material.map) }
+          else { o.material.onBeforeCompile = piso; o.material.customProgramCacheKey = () => 'piso'; o.material.roughness = .95; o.material.metalness = 0; o.material.map.anisotropy = 4; renderer.initTexture(o.material.map); conLuz(o.material) }
           o.receiveShadow = true; o.castShadow = /^(EDI|MOL|AZO)/.test(o.parent.name + o.name) || o.material === matMoldura || Object.values(muros).includes(o.material)
         })
         if (datos.marcas.length) nodo.add(...pintura(datos.marcas, cx, cy))
@@ -188,6 +255,9 @@ export function crearCiudad(escena, renderer, fallo) {
   function plantar({ VEG_Magnolia: l = [], ...piezas }, cx, cy) {
     // El mapa abierto deja algún mueble en medio de la calzada: esos no se ponen
     for (const n in piezas) if (/Esfera|Farola|Semaforo|Contenedor|Papelera|Pilona|Banco|Marquesina/.test(n)) { const q = []; for (let i = 0; i < piezas[n].length; i += 7) if (plano.calle(piezas[n][i] / 100 + cx, piezas[n][i + 1] / 100 + cy).borde > -.8) q.push(...piezas[n].slice(i, i + 7)); piezas[n] = q }
+    // Plantas bajas: el censo solo trae los comercios abiertos y el resto eran filas de ventanas con reja. En Gràcia ahí hay persianas bajadas y portales
+    { const R = piezas.ARQ_Reja ?? [], q = []; for (let i = 0; i < R.length; i += 7) { const s = Math.sin(R[i] * .129898 + R[i + 1] * .78233 + cx * 3.1) * 43758.5453, z = s - Math.floor(s), u = R.slice(i, i + 7); if (z < .42) (piezas.ARQ_Garaje_f ??= []).push(u[0], u[1], u[2], u[3], 74 + Math.round(z * 30), 92 + Math.round(z * 20), u[6]); else if (z < .58) (piezas['ARQ_Portal_' + (z < .5 ? 3 : 7) + '_f'] ??= []).push(...u); else q.push(...u) } if (R.length) piezas.ARQ_Reja = q
+      const A = piezas.ARQ_Aire ?? [], e = []; for (let i = 0; i < A.length; i += 7) if (A[i + 2] / 100 - plano.altura(A[i] / 100 + cx, A[i + 1] / 100 + cy) > 2.5) e.push(...A.slice(i, i + 7)); if (A.length) piezas.ARQ_Aire = e } // ni aires acondicionados a la altura de la rodilla
     for (let i = 0; i < l.length; i += 7) {
       const x = l[i] / 100 + cx, y = l[i + 1] / 100 + cy, az = k => { const s = Math.sin(x * 12.9898 + y * 78.233 + k) * 43758.5453; return s - Math.floor(s) }, { via } = plano.calle(x, y), ancho = via ? via.ancho[0] + via.ancho[1] : 0
       const gran = via?.n === 'Carrer Gran de Gràcia', n = gran || ancho < 8 ? 'V_magnolia' + Math.floor(az(1) * 4) : 'V_platano' + Math.floor(az(1) * 3), e = (gran ? 122 : ancho < 8 ? 62 : 70) * (.88 + .3 * az(2))
@@ -252,7 +322,7 @@ export function crearCiudad(escena, renderer, fallo) {
       yield
       if (total > (i?.instanceMatrix.count ?? 0)) {
         if (i) { grupo.remove(i); i.dispose(); if (i.velo) { grupo.remove(i.velo); i.velo.dispose() } }
-        i = p.malla[k] = new InstancedMesh(p.geo[k], p.arbol ? materiales.vegetal : matPiezas, Math.ceil(total * 1.3) + 16); i.instanceMatrix.setUsage(DynamicDrawUsage); i.frustumCulled = false; i.receiveShadow = true; i.castShadow = k === 0 || (k === 1 && (!!p.arbol || n.startsWith('COCHE_'))); if (p.arbol) i.customDepthMaterial = sombraHojas; else i.instanceColor = new InstancedBufferAttribute(new Float32Array(i.instanceMatrix.count * 3), 3).setUsage(DynamicDrawUsage); grupo.add(i)
+        i = p.malla[k] = new InstancedMesh(p.geo[k], p.arbol ? materiales.vegetal : p.mat ?? matPiezas, Math.ceil(total * 1.3) + 16); i.instanceMatrix.setUsage(DynamicDrawUsage); i.frustumCulled = false; i.receiveShadow = true; i.castShadow = k === 0 || (k === 1 && (!!p.arbol || n.startsWith('COCHE_'))); if (p.arbol) i.customDepthMaterial = sombraHojas; else i.instanceColor = new InstancedBufferAttribute(new Float32Array(i.instanceMatrix.count * 3), 3).setUsage(DynamicDrawUsage); grupo.add(i)
         if (n.startsWith('ARQ_') && k < 2) { matVelo.uniforms.uRel.value ??= RELIEVES.fractura; i.velo = new InstancedMesh(p.velo ??= velo(p.geo[0]), matVelo, 1); i.velo.instanceMatrix = i.instanceMatrix; i.velo.frustumCulled = false; grupo.add(i.velo) }
       }
       if (!i) continue

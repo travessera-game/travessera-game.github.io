@@ -30,12 +30,12 @@ const COMUN = /* glsl */`
 const ASFALTO = /* glsl */`
   float m = octava(ivec2(1), ivec2(27), 11).x + .6 * octava(ivec2(1), ivec2(9), 57).x, g = octava(ivec2(9), ivec2(1), 5).x + .8 * octava(ivec2(30), ivec2(1), 83).x;
   vec3 B = alBordillo(); float cruce = smoothstep(-.6, .1, B.y), fuera = 1. - cruce;
-  vec3 col = mix(vec3(.066, .066, .068), vec3(.112, .111, .110), smoothstep(-.4, .45, m)); // gris asfalto, neutro
+  vec3 col = mix(vec3(.098, .096, .093), vec3(.148, .145, .140), smoothstep(-.4, .45, m)); // gris asfalto, neutro
   rug = .9; relieve = .012 * g;
   // Parches de obra
   ivec2 cp = ivec2(floor(vMundo / 9.)); vec2 q = vMundo - (vec2(cp) + .5) * 9. - 2. * gradiente(cp + 7), t = 1. + 1.4 * abs(gradiente(cp + 31));
   float d = max(abs(q.x) - t.x, abs(q.y) - t.y) + .06 * octava(ivec2(3), ivec2(1), 19).x, hayP = step(.62, azar1(cp + 3)), wp = fwidth(vMundo.x) + fwidth(vMundo.y);
-  col = mix(col, col * mix(.68, 1.22, azar1(cp + 51)), hayP * (1. - smoothstep(0., .04 + wp, d))); col *= 1. - .3 * hayP * (1. - smoothstep(.02, .05 + wp, abs(d)));
+  col = mix(col, col * mix(.82, 1.14, azar1(cp + 51)), hayP * (1. - smoothstep(0., .04 + wp, d))); col *= 1. - .3 * hayP * (1. - smoothstep(.02, .05 + wp, abs(d)));
   // Grietas finas, solo en zonas viejas
   float gr = abs(octava(ivec2(1), ivec2(3), 61).x + .6 * octava(ivec2(1), ivec2(1), 13).x + .3 * octava(ivec2(3), ivec2(1), 17).x), zona = smoothstep(.3, .5, octava(ivec2(1), ivec2(19), 29).x);
   col *= 1. - .35 * zona * (1. - smoothstep(.003, .008 + wp * .3, gr)) * (1. - smoothstep(.03, .1, wp));
@@ -67,7 +67,7 @@ const ADOQUIN = LEER + /* glsl */`
   vec4 cA = textureGrad(uAdoC, uvP, gxP, gyP), fA = textureGrad(uAdoF, uvP, gxP, gyP), cL = textureGrad(uLosC, uvP, gxP, gyP), fL = textureGrad(uLosF, uvP, gxP, gyP);
   // Sin bordillo: centro de paso oscuro, canal de desagüe y franja clara de losas para andar
   float ancho = clamp(B.z * .36, .5, 1.5), anda = (1. - smoothstep(ancho - .02, ancho + .02 + fwidth(B.x), B.x)) * (1. - cruce), canal = (1. - cruce) * banda(B.x, ancho, ancho + .22);
-  vec3 col = mix(cA.rgb * mix(.62, .9, clamp(.5 + m, 0., 1.)), cL.rgb * (.92 + .14 * m), anda); vec4 f = mix(fA, fL, anda); pend = (f.rg * 2. - 1.) * 1.15;
+  vec3 col = mix(mix(cA.rgb, vec3(.215, .205, .19) * (.45 + 1.1 * fA.b), .55) * mix(.8, 1.1, clamp(.5 + m, 0., 1.)), cL.rgb * (.92 + .14 * m), anda); vec4 f = mix(fA, fL, anda); pend = (f.rg * 2. - 1.) * 1.15;
   col = mix(col, vec3(.40, .39, .37) * (.8 + .3 * fL.b), canal); pend *= 1. - .7 * canal; col *= 1. - .28 * sucio * (1. - .5 * f.b);
   float hum = smoothstep(.25, .5, octava(ivec2(1), ivec2(19), 101).x), charco = hum * (1. - smoothstep(.12, .3, f.b)) * (1. - anda); // el agua se queda en las juntas
   col *= 1. - .3 * hum; rug = mix(mix(.86, .62, smoothstep(.5, 1., f.b)), .4, hum * .6); rug = mix(rug, .06, charco); pend *= 1. - .8 * charco;

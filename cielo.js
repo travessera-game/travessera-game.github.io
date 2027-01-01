@@ -41,9 +41,9 @@ export function crearCielo(escena) {
   m.renderOrder = -1; m.frustumCulled = false
   m.onBeforeRender = (_, __, camara) => { m.matrixWorld.setPosition(camara.position); m.modelViewMatrix.multiplyMatrices(camara.matrixWorldInverse, m.matrixWorld) }
   escena.add(m); let turno = 0
-  return { mover() {}, pintarMapa({ colores, bruma, sol, cieloFoto: f }, hacia) {
+  return { mover() {}, pintarMapa({ colores, bruma, sol, ciudad, cieloFoto: f }, hacia) {
     const mio = ++turno, el = f.alto * Math.PI / 180, az = Math.atan2(hacia.z, hacia.x); u.uAlto.value.set(colores.cielo).multiplyScalar(.92); u.uBajo.value.set(bruma.color); u.uSol.value.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az))
-    u.uLuz.value.set(sol.color).multiplyScalar(f.n === 'cubierto' ? 0 : Math.min(1, sol.fuerza / 2.2)); u.uGiro.value = giroFoto(f, hacia); u.uBrillo.value = f.brillo * (f.sube ?? 1); u.uTinte.value.set(f.n === 'luna' ? 0x9fb6ff : 0xffffff); u.uVelo.value = bruma.lejos < 200 ? .85 : 0; u.uHay.value = 0
+    u.uLuz.value.set(sol.color).multiplyScalar(f.n === 'cubierto' ? 0 : Math.min(1, sol.fuerza / 2.2)); u.uGiro.value = giroFoto(f, hacia); u.uBrillo.value = f.brillo * (f.sube ?? 1) * (ciudad && f.n === 'nubes' ? 1.55 : ciudad && f.n === 'luna' ? .85 : 1); u.uTinte.value.set(f.n === 'luna' ? ciudad ? 0xc8b9b4 : 0x9fb6ff : 0xffffff); u.uVelo.value = bruma.lejos < 200 ? .85 : 0; u.uHay.value = 0
     fotoCielo(f.n).then(r => { if (r && mio === turno) { u.uFoto.value = r.tex; u.uHay.value = 1 } })
   } }
 }

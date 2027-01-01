@@ -69,7 +69,7 @@ materiales.huella.onBeforeCompile = s => { s.uniforms.uHuecoNieve = HUECO_NIEVE;
 export function pintarMapa(mapa) {
   const { colores, terreno, mediaPista } = mapa
   materiales.huella.opacity = terreno.hielo ? .8 : .3; materiales.charco.color.set(colores.charco); materiales.charco.envMapIntensity = mapa.agua.refleja ?? 1.1; materiales.huella.color.set(mapa.huella)
-  ensuciar(mapa, dirSol(mapa)); agua.pintarMapa(mapa); vegetal.pintarMapa(mapa)
+  ensuciar(mapa, dirSol(mapa)); agua.pintarMapa(mapa); vegetal.pintarMapa(mapa); materiales.vegetal.envMapIntensity = mapa.ciudad ? .22 : .5
   const via = mapa.capa && !terreno.hielo ? { curvas: mapa.curvas, tonos: colores.pista } : null // en la nieve el camino no se ve: lo marcan las balizas
   suelo.pintar(colores.suelo, terreno, mediaPista, via); manto.pintar(colores.suelo, terreno, mediaPista, via)
   pista.pintar(colores.pista, terreno, mediaPista); suelo.envMapIntensity = manto.envMapIntensity = terreno.mojado ? .35 : 1 // el barro no refleja el cielo entero: tiene los árboles encima

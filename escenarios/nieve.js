@@ -5,7 +5,7 @@ import { fbm, ruido } from '../ruido.js'
 export default {
   titulo: 'Nieve',
   agarre: 3, agarreCharco: .6, frenoCharco: 0, blando: .55, salirse: .95, mediaPista: 10, limite: 22,
-  curvas: 1.1, quiebro: 30, lateral: 10, subvira: .25, nivel: 1.02, frena: 17, desnivel: 7, salto: 1.8, charco: [6, 16], cada: 170, // aquí el charco es una placa de hielo
+  curvas: 1.1, quiebro: 30, lateral: 10, subvira: .25, nivel: .96, frena: 17, desnivel: 7, salto: 1.8, charco: [6, 16], cada: 170, // aquí el charco es una placa de hielo
   vehiculos: ['todoterreno', 'suv', 'jeep', 'todoterreno', 'suv', 'jeep'], oxido: .3, nieva: true,
   baches: 1.5, capa: [.26, .62], // metros de nieve en el camino y fuera
   arranca: 46, cuneta: .55, polvareda: 2.4,

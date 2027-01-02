@@ -20,6 +20,8 @@ import { crearPlano, LADO } from './plano.js'
 import { calles, FOSO, HUECO, PISOS, texturasPiso } from './ciudad_calles.js'
 import { enCircuito } from './fisicas_ciudad.js'
 import { conLuz, prepararLuz } from './luz_calle.js'
+import { crearPlazas } from './plazas_gracia.js'
+import { mesa, pizarra, sombrilla } from './terrazas.js'
 
 const GRUPO = LADO * 2, dir = f => new URL('ciudad/' + f, import.meta.url).href
 const json = f => fetch(dir(f)).then(r => { if (!r.ok) throw new Error(f + ': ' + r.status); return r.json() })
@@ -114,11 +116,12 @@ function piso(s) {
 #include <map_fragment>
     float plazaP = (1. - smoothstep(118., 130., length(vec2(vPiso.x + 70., vPiso.z + 60.)))) * step(vPiso.y, 11.5), cercaP = max(plazaP, 1. - smoothstep(50., 150., length(vViewPosition)));
     if (cercaP > 0.) {
-      vec3 baja = texture2D(map, vMapUv, 4.).rgb; float verde = smoothstep(-.01, .015, baja.g - max(baja.r, baja.b)), luzP = mix(clamp(dot(baja, vec3(.3, .5, .2)), .2, .36), .27, verde);
+      vec3 baja = texture2D(map, vMapUv, 4.).rgb; float verde = smoothstep(-.01, .015, baja.g - max(baja.r, baja.b)), luzP = mix(clamp(dot(baja, vec3(.3, .5, .2)), .25, .33), .29, verde); // de la foto aérea queda solo un poco de tono: traía pegadas las sombras de los árboles
       luzP = mix(luzP, .40, plazaP); verde = max(verde, plazaP); // Lesseps es granito claro
       vec2 q = mat2(.86, .51, -.51, .86) * vPiso.xz; float n1 = texture2D(uRel, vPiso.xz * .31).b, n2 = texture2D(uRel, vPiso.xz * .047 + .3).b;
-      vec3 losa = mix(vec3(luzP) * vec3(1.03, 1., .95), baja, .3 * (1. - verde)) * texture2D(uLosC, q / 2.).rgb * 3. * (.72 + .3 * n1 + .26 * n2);
+      vec3 losa = mix(vec3(luzP) * vec3(1.03, 1., .95), baja, .12 * (1. - verde)) * texture2D(uLosC, q / 2.).rgb * 3. * (.72 + .3 * n1 + .26 * n2);
       losa = mix(losa, dot(losa, vec3(.34)) * vec3(1.62, 1.58, 1.50), plazaP);
+      { vec2 sN = mat2(.62, .78, -.78, .62) * (vec2(vPiso.x, -vPiso.z) - vec2(460., 80.)); float orN = length(sN / vec2(6.5, 11.)) + (n2 - .5) * .22; losa = mix(losa, vec3(.52, .42, .28) * (.72 + .4 * n1 + .2 * n2), 1. - smoothstep(.94, 1.02, orN)); } // sauló en medio de la plaça del Nord
       diffuseColor.rgb = mix(diffuseColor.rgb, losa, cercaP);
     }`)
 }
@@ -176,7 +179,7 @@ export function crearCiudad(escena, renderer, fallo) {
   function cargarBase() {
     return base ??= Promise.all([json('red.json'), json('alturas.json'), fetch(dir('alturas.bin')).then(r => r.arrayBuffer()), json('circuito.json'), json('grupos.json'), json('red_peatonal.json'), json('tunel.json'), json('mesas.json'), json('farolas.json'), json('plazas.json'), json('bocas.json'), cargador.loadAsync(dir('biblioteca.glb')), cargar('plantas.glb'), cargarAparcados()]).then(([red, alturas, cotas, circuito, grupos, peatonal, tunel, mesas, farolas, plazas, bocas, glb, plantas, coches]) => {
       plano = crearPlano({ red, alturas, cotas: new Int16Array(cotas), circuito }); disponibles = new Set(grupos); plano.peatonal = peatonal; plano.mesas = mesas; plano.plazas = plazas; bocas.forEach((v, i) => HUECO.uBoca.value[i].set(...v))
-      plano.tunel = crearNiveles(plano, tunel); plano.ponerSector('tunel', [0, 0], plano.tunel.muros.map(p => ({ p, abierto: true }))); grupo.add(dibujarTunel(tunel))
+      plano.tunel = crearNiveles(plano, tunel); plano.ponerSector('tunel', [0, 0], plano.tunel.muros.map(p => ({ p, abierto: true }))); grupo.add(dibujarTunel(tunel), crearPlazas(plano))
       const F = fosos(tunel); F.forEach((v, i) => HUECO.uFoso.value[i].set(...v)); HUECO.uFosoN.value = F.length; HUECO.uFosoCaja.value.set(Math.min(...F.flatMap(v => [v[0], v[2]])) - 5, Math.min(...F.flatMap(v => [v[1], v[3]])) - 5, Math.max(...F.flatMap(v => [v[0], v[2]])) + 5, Math.max(...F.flatMap(v => [v[1], v[3]])) + 5)
       guia = trazar(circuito); grupo.add(guia)
       for (const o of [...glb.scene.children]) {
@@ -188,6 +191,7 @@ export function crearCiudad(escena, renderer, fallo) {
       for (const n of ['ARQ_Garaje', 'ARQ_Portal_3', 'ARQ_Portal_7']) piezas.set(n + '_f', { malla: [], geo: piezas.get(n).geo.map(g => { const q = g.clone(), p = q.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, -.17 + Math.max(0, p.getZ(i) + .09) * .22); return q }) })
       for (const f of ['V_magnolia', 'V_platano']) plantas[f].forEach((niveles, v) => piezas.set(f + v, { malla: [], arbol: true, geo: niveles.map(g => { const q = g.clone(); q.setAttribute('aTramo', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).map((_, i) => i & 1 ? 1e6 : 0), 2)); return q }) }))
       for (const n in coches) piezas.set(n, { malla: [], geo: coches[n].map(g => { const q = g.clone(), { aRug: r, color: c, aTinte: t } = q.attributes, luna = MASCARA.has(n); t.array.forEach((v, i, a) => { a[i] = v || luna && c.getX(i) > .01 && c.getX(i) < .014 ? 6 : 0; if (a[i]) r.setX(i, .32) }); return q }), mat: MASCARA.has(n) ? matCoche(n) : undefined }) // 6 = chapa: toma el color de la copia, pero no envejece como la piedra
+      for (const [n, f] of [['PROP_Taula', mesa], ['PROP_Para_sol', sombrilla], ['PROP_Pizarra', pizarra]]) piezas.set(n, { malla: [], geo: [f(true), f(false)] })
       aparcados = repartirAparcados(plano)
       // La bombilla de cada farola es lo más alto de su pieza
       const bombilla = n => { const q = piezas.get(n).geo[0].attributes.position; let alto = 0; for (let i = 0; i < q.count; i++) alto = Math.max(alto, q.getY(i)); let x = 0, z = 0, k = 0; for (let i = 0; i < q.count; i++) if (q.getY(i) > alto - .45) { x += q.getX(i); z += q.getZ(i); k++ } return [x / k, -z / k, alto - .25] }, B = ['PROP_Farola', 'PROP_Torre_llum'].map(bombilla)
@@ -227,6 +231,8 @@ export function crearCiudad(escena, renderer, fallo) {
         if (datos.marcas.length) nodo.add(...pintura(datos.marcas, cx, cy))
         if (datos.rotulos?.length) { const o = rotulos(datos.rotulos, calidad.efectos ? 1 : .7); nodo.add(o); t.molduras.push({ o, x: cx, y: cy }) }
         const suyos = Object.entries((aparcados[id]?.coches ?? []).filter(q => !carrera || !q.pista).reduce((r, q) => { (r[q.n] ??= []).push(q); return r }, {}))
+        // Pizarra con el menú en la puerta de cada bar, del lado de la calle
+        for (const [x, y, z, g, w, , nombre, oficio] of datos.rotulos ?? []) if (oficio === 1 && nombre) { const a = g / 100, sitios = [1, -1].map(s => [x / 100 + s * Math.sin(a) * 1.0 + Math.cos(a) * w / 125, y / 100 - s * Math.cos(a) * 1.0 + Math.sin(a) * w / 125]), [X, Y] = sitios.sort((p, q) => plano.calle(p[0] + cx, p[1] + cy).borde - plano.calle(q[0] + cx, q[1] + cy).borde)[0]; (datos.piezas.PROP_Pizarra ??= []).push(Math.round(X * 100), Math.round(Y * 100), Math.round((plano.enMalla(X + cx, Y + cy)) * 100), g, 100, 100, 0) }
         const puestas = plantar(datos.piezas, cx, cy)
         plano.ponerSector(id, datos.centro, [...datos.muros, ...mobiliario(puestas), ...(aparcados[id]?.muros ?? []).filter(q => !carrera || !q.pista)])
         t.sectores.push({ id, x: cx, y: cy, tipos: Object.entries(puestas).filter(([n]) => piezas.has(n)).map(([n, l]) => ({ n, ...matrices(l, cx, cy, n.startsWith('V_')) })).concat(suyos.map(([n, l]) => ({ n, ...posar(plano, l) }))) })
@@ -252,6 +258,8 @@ export function crearCiudad(escena, renderer, fallo) {
   function plantar({ VEG_Magnolia: l = [], ...piezas }, cx, cy) {
     // El mapa abierto deja algún mueble en medio de la calzada: esos no se ponen
     for (const n in piezas) if (/Esfera|Farola|Semaforo|Contenedor|Papelera|Pilona|Banco|Marquesina/.test(n)) { const q = []; for (let i = 0; i < piezas[n].length; i += 7) if (plano.calle(piezas[n][i] / 100 + cx, piezas[n][i + 1] / 100 + cy).borde > -.8) q.push(...piezas[n].slice(i, i + 7)); piezas[n] = q }
+    // Sombrillas que se atravesaban unas a otras: se queda una cada 2,5 m
+    if (piezas.PROP_Para_sol) { const P = piezas.PROP_Para_sol, q = []; for (let i = 0; i < P.length; i += 7) { let cabe = true; for (let k = 0; k < q.length; k += 7) if (Math.hypot(q[k] - P[i], q[k + 1] - P[i + 1]) < 250) cabe = false; if (cabe) q.push(...P.slice(i, i + 7)) } piezas.PROP_Para_sol = q }
     // Plantas bajas: el censo solo trae los comercios abiertos y el resto eran filas de ventanas con reja. En Gràcia ahí hay persianas bajadas y portales
     { const R = piezas.ARQ_Reja ?? [], q = []; for (let i = 0; i < R.length; i += 7) { const s = Math.sin(R[i] * .129898 + R[i + 1] * .78233 + cx * 3.1) * 43758.5453, z = s - Math.floor(s), u = R.slice(i, i + 7); if (z < .42) (piezas.ARQ_Garaje_f ??= []).push(u[0], u[1], u[2], u[3], 74 + Math.round(z * 30), 92 + Math.round(z * 20), u[6]); else if (z < .58) (piezas['ARQ_Portal_' + (z < .5 ? 3 : 7) + '_f'] ??= []).push(...u); else q.push(...u) } if (R.length) piezas.ARQ_Reja = q
       const A = piezas.ARQ_Aire ?? [], e = []; for (let i = 0; i < A.length; i += 7) if (A[i + 2] / 100 - plano.altura(A[i] / 100 + cx, A[i + 1] / 100 + cy) > 2.5) e.push(...A.slice(i, i + 7)); if (A.length) piezas.ARQ_Aire = e } // ni aires acondicionados a la altura de la rodilla

@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { materialPersona } from './ropa.js'
 import { crearPeatones, esUnaVez, CERCA } from './peatones_sim.js'
 
-export const DENSIDADES = { Nadie: 0, Pocos: 40, Normal: 90, Muchos: 180 }
+export const DENSIDADES = { Nadie: 0, Pocos: 40, Normal: 125, Muchos: 180 }
 const FPS = 30, MAX = 260, VARIABLES = 4
 const PALETAS = [
   [0xeab899, 0xd9a27e, 0xc48a63, 0x9a6240, 0x6b4028, 0xf0c8ae],

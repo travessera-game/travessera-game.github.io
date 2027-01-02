@@ -24,10 +24,10 @@ export function materialAgua() {
       float red(vec2 p) { vec2 i = floor(p), f = p - i; float a = 9., b = 9.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); float d = length(g + celda(i + g) - f); if (d < a) { b = a; a = d; } else b = min(b, d); } return pow(1. - smoothstep(0., .28, b - a), 3.); }`)
       .replace('#include <color_fragment>', /* glsl */`
         vec2 q = mod(vA, 600.), g = vec2(0.); float espuma = 0.;
-        for (int i = 0; i < 4; i++) { float k = 1.3 * pow(1.9, float(i)), a = float(i) * 2.4 + .7; vec2 d = vec2(cos(a), sin(a)); g += d * cos(dot(q, d) * k * 2. + uT * (1.1 + .5 * float(i))) * .02; } g *= 1. - .85 * smoothstep(12., 45., length(vViewPosition));
+        for (int i = 0; i < 4; i++) { float k = 1.3 * pow(1.9, float(i)), a = float(i) * 2.4 + .7; vec2 d = vec2(cos(a), sin(a)); g += d * cos(dot(q, d) * k * 2. + uT * (1.1 + .5 * float(i))) * .032; } g *= 1. - .85 * smoothstep(12., 45., length(vViewPosition));
         // Donde pasa un coche el agua se pica, sin anillos
         float pica = 0.; for (int i = 0; i < ${ANILLOS}; i++) { vec4 o = uAnillos[i]; float e = uT - o.z; if (e < 0. || e > 2.6) continue; vec2 d = vA - o.xy; pica += exp(-dot(d, d) * .35) * (1. - e / 2.6) * o.w; }
-        pica = min(pica, 1.); g *= 1. + 3. * pica; espuma = .12 * pica * smoothstep(.02, .12, g.x + g.y);
+        pica = min(pica, 1.); g *= 1. + 1.2 * pica; espuma = .34 * pica * smoothstep(.02, .12, g.x + g.y);
         // Orilla rota, no un óvalo de compás. Solo se mete hacia dentro: el borde de la malla queda siempre transparente
         float orillaA = vOrilla + .1 * (1. + .6 * sin(q.x * 1.1 + 1.7 * sin(q.y * .8)) + .4 * sin(q.y * 2.3 + 2. * sin(q.x * 1.9)));
         float hondo = smoothstep(0., .75, 1. - orillaA), poco = smoothstep(0., .22, 1. - orillaA) * (1. - .75 * hondo);

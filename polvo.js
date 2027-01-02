@@ -1,6 +1,6 @@
 // Polvo, nieve en polvo y salpicaduras: nubes blandas que crecen, giran y se deshacen con el viento
 import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils } from 'three'
-const MAX = 520
+const MAX = 760
 
 export function crearPolvo(escena) {
   const plano = new PlaneGeometry(2, 2), g = new InstancedBufferGeometry().copy(plano); g.instanceCount = 0
@@ -12,7 +12,7 @@ export function crearPolvo(escena) {
       }`.replace(/ #include/g, '\n#include'),
     fragmentShader: /* glsl */`varying vec2 vU; varying vec4 vD; varying vec3 vT; #include <fog_pars_fragment>
       float h(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); } float n(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
-      void main() { float r = length(vU), k = n(vU * 2.2 + vD.z) * .6 + n(vU * 5.1 + vD.z * 1.7) * .4, a = vD.w > .5 ? smoothstep(.75, .2, r) * smoothstep(.35, .6, k + .2) : smoothstep(1., .15, r + (k - .5) * .9); a *= vD.x; if (a < .01) discard;
+      void main() { float r = length(vU), k = n(vU * 2.2 + vD.z) * .6 + n(vU * 5.1 + vD.z * 1.7) * .4, a = vD.w > .5 ? smoothstep(1., .35, r) * smoothstep(.50, .66, n(vU * vec2(9., 5.) + vD.z * 3.) * .55 + n(vU * vec2(21., 11.) + vD.z * 5.) * .45 + .20 * (1. - r)) : smoothstep(1., .15, r + (k - .5) * .9); a *= vD.x; if (a < .01) discard;
         gl_FragColor = vec4(vT * (.72 + .42 * smoothstep(-.8, .8, vU.y * .6 + k - .3)), a); #include <fog_fragment> #include <tonemapping_fragment> #include <colorspace_fragment>
       }`.replace(/ #include/g, '\n#include') })
   const malla = new Mesh(g, m); malla.frustumCulled = false; malla.renderOrder = 5; escena.add(malla)
@@ -20,11 +20,18 @@ export function crearPolvo(escena) {
   let sig = 0, parte = 1
   return {
     cantidad(f) { parte = f }, vaciar() { motas.forEach(p => { p.vida = 0 }) },
-    soltar(c, colores, dt) {
-      const v = Math.abs(c.v); if (v < 5 || c.aire || c.limpio || Math.random() > parte * dt * (c.zona ? 90 : c.humedad > .5 ? 60 : 46)) return
-      const lado = Math.random() < .5 ? -.8 : .8, r = Math.random, fango = !c.zona && c.humedad > .5, a = c.zona || fango ? 1 : 0, p = motas[sig++ % MAX]
-      Object.assign(p, { s: c.s - 1.5 * Math.cos(c.ang) - lado * Math.sin(c.ang), x: c.x - 1.5 * Math.sin(c.ang) + lado * Math.cos(c.ang), y: c.y + .2, vx: (r() - .5) * 1.6 + lado * (a ? 3.5 : .7), vs: c.v * (a ? .35 : .18), vy: a ? 3 + r() * 2.5 : .7 + r() * .9, r: a ? .14 + r() * .25 : .35 + r() * .4, dura: a ? .6 + r() * .3 : 1.3 + r() * 1.3, ang: r() * 6.3, sem: r() * 90, agua: a, llevado: 0 })
-      p.vida = p.dura; p.fuerza = a ? .75 : Math.min(.42, .1 + v * .011); p.c.set(a ? colores.charco : colores.polvo); if (fango) p.c.set(0x3a2413); else if (a) p.c.lerp(BLANCO, .25)
+    // densa: nieve en polvo que se levanta a los lados y tapa medio coche
+    soltar(c, colores, dt, densa = 1) {
+      const v = Math.abs(c.v), r = Math.random; if (v < 5 || c.aire || c.limpio) return
+      const fango = !c.zona && c.humedad > .5, a = c.zona || fango ? 1 : 0, k = Math.min(1, v / 26)
+      for (let n = Math.floor(parte * dt * (c.zona ? 90 + 230 * k : fango ? 60 + 70 * k : 46 * densa) + r()); n > 0; n--) {
+        const lado = r() < .5 ? -.8 : .8, p = motas[sig++ % MAX], eje = c.zona && r() < .6 ? 1.3 : -1.5, cos = Math.cos(c.ang), sen = Math.sin(c.ang)
+        Object.assign(p, { s: c.s + eje * cos - lado * sen, x: c.x + eje * sen + lado * cos, y: c.y + .2, vx: (r() - .5) * 1.6 + lado * (a ? 3.5 : .7), vs: c.v * (a ? .35 : .18), vy: a ? 3 + r() * 2.5 : .7 + r() * .9, r: a ? .14 + r() * .25 : .35 + r() * .4, dura: a ? .6 + r() * .3 : 1.3 + r() * 1.3, ang: r() * 6.3, sem: r() * 90, agua: a, llevado: 0 })
+        // Agua: dos cortinas que se abren a los lados, con gotas que saltan más alto
+        if (c.zona) { const gota = r() < .35, abre = lado * (3 + 7.5 * k * r()); p.vx = abre * cos + c.v * .25 * sen; p.vs = -abre * sen + c.v * .25 * cos; p.vy = (gota ? 3.5 : 1.8) + (gota ? 4.5 : 3) * k * r(); p.r = gota ? .04 + r() * .07 : .3 + r() * .45; p.dura = .7 + r() * .6 }
+        if (densa > 1 && !a) { const abre = lado * (1 + 2.4 * k); p.r *= 1 + .5 * k; p.vy *= 1.2 + .5 * k; p.vx += abre * cos; p.vs += -abre * sen + c.v * .1; p.dura *= .8 }
+        p.vida = p.dura; p.fuerza = a ? .75 : Math.min(.42, .1 + v * .011); p.c.set(a ? colores.charco : colores.polvo); if (fango) p.c.set(0x3a2413); else if (a) p.c.lerp(BLANCO, r() < .5 ? .25 : .6)
+      }
     },
     // Arena que el viento levanta de las crestas y del camino, alrededor de quien juega
     viento(foco, suelo, centro, color, dt) {

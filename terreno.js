@@ -89,7 +89,7 @@ function materialTerreno(esPista, esManto) {
     uBase: base, uQuiebros: quiebros, uDibujo: dibujo, uDibujoEn: dibujoEn, uTonos: { value: [new Color(), new Color(), new Color()] },
     uDunas: { value: 1 }, uGrano: { value: .3 }, uAncho: { value: 11 }, uHierba: { value: 0 }, uUrbano: { value: 0 },
     uEstratos: { value: RELIEVES.estratos }, uFractura: { value: RELIEVES.fractura }, uLadera: { value: new Vector2(-1, -2) }, uHojas: { value: HOJAS }, uHojasF: { value: HOJAS_F }, uGuij: { value: GUIJARROS }, uManto: { value: new Vector4() }, uEstado: { value: new Vector4() }, uTonosRoca: { value: [new Color(), new Color()] },
-    uVia: { value: new Vector4() }, uTonosVia: { value: [new Color(), new Color(), new Color()] }, uTinteH: { value: new Color() }, uSombraH: { value: new Color() }, uMojaH: { value: 1 }, uBarros: barros, uRio, uSoplo: soplo, uViento: { value: 0 },
+    uVia: { value: new Vector4() }, uRodera: { value: 0 }, uTonosVia: { value: [new Color(), new Color(), new Color()] }, uTinteH: { value: new Color() }, uSombraH: { value: new Color() }, uMojaH: { value: 1 }, uBarros: barros, uRio, uSoplo: soplo, uViento: { value: 0 },
   }
   const mat = new MeshStandardMaterial(esPista ? { roughness: 1, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : { roughness: 1 })
   mat.defines = esPista ? { ES_PISTA: 1 } : esManto ? { MANTO: 1 } : {}
@@ -103,7 +103,7 @@ function materialTerreno(esPista, esManto) {
         ${esManto ? 'transformed = vec3(position.x, nieve.x, position.z); vMundo = vec2(lugar.x, -lugar.y); vNorT = objectNormal; vAltoT = nieve.x;' : 'vMundo = vec2(position.x, -position.z); vNorT = normal; vAltoT = position.y;'}
         vLado = float(gl_VertexID % 2) * 2. - 1.; // la tira tiene 2 columnas: borde izquierdo -1, derecho 1`)
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLado; uniform vec4 uHuecoNieve;\nuniform float uAncho, uHierba; uniform vec3 uTonosRoca[2], uTonosVia[3], uTinteH, uSombraH; uniform vec4 uVia, uBarros[10], uQuiebros[5]; uniform float uDibujo[24]; uniform vec4 uDibujoEn; uniform float uMojaH, uRio, uSoplo, uViento; // uVia: curvas, media anchura, 1 si el suelo pinta el camino\n' + GLSL + (esManto ? MANTO_F : ''))
+      .replace('#include <common>', '#include <common>\nvarying float vLado; uniform vec4 uHuecoNieve;\nuniform float uAncho, uHierba; uniform vec3 uTonosRoca[2], uTonosVia[3], uTinteH, uSombraH; uniform vec4 uVia, uBarros[10], uQuiebros[5]; uniform float uDibujo[24]; uniform vec4 uDibujoEn; uniform float uRodera, uMojaH, uRio, uSoplo, uViento; // uVia: curvas, media anchura, 1 si el suelo pinta el camino\n' + GLSL + (esManto ? MANTO_F : ''))
       .replace('#include <color_fragment>', /* glsl */`
         #ifndef MANTO
           if (uHuecoNieve.w > 0. && max(abs(vMundo.x - uHuecoNieve.x), abs(vMundo.y - uHuecoNieve.y)) < uHuecoNieve.z) discard;
@@ -120,7 +120,7 @@ function materialTerreno(esPista, esManto) {
         float t = .5 + mancha * 1.1 + duna.x * .45 * uDunas;
         vec3 tono = mix(uTonos[0], uTonos[1], smoothstep(.05, .5, t));
         tono = mix(tono, uTonos[2], smoothstep(.5, .95, t));
-        float enVia = 0.;
+        float enVia = 0., lodo = 0.;
         #ifndef ES_PISTA
           // El camino pintado en el propio suelo, para que la capa de arena o barro sea la misma dentro y fuera. Misma cuenta que trazado.js
           if (uVia.z > 0.) {
@@ -131,6 +131,13 @@ function materialTerreno(esPista, esManto) {
             vec3 tonoV = mix(mix(uTonosVia[0], uTonosVia[1], smoothstep(.05, .5, t)), uTonosVia[2], smoothstep(.5, .95, t)); tono = mix(tono, tonoV, enVia * .85);
             // Rodadas de los que ya han pasado: dos carriles, cuatro surcos oscuros a trozos
             float carrilV = abs(abs(dS + rotoV * .5) - uVia.y * .36); tono *= 1. - uVia.w * enVia * (1. - smoothstep(.22, .5, abs(carrilV - .85))) * smoothstep(-.7, .3, rotoV + .4);
+            // Nieve pisada y embarrada: surcos largos en el sentido de la marcha, más juntos donde pasan las ruedas
+            if (uRodera > 0.) {
+              #define SURCO(fx, largo, k) ruido(vec2((dS + rotoV * .7) * fx, vMundo.y / float(largo) + float(uBase % largo) / float(largo)), ivec2(k, uBase / largo)).x
+              float s1 = SURCO(.9, 24, 211), s2 = SURCO(2.6, 11, 223), s3 = SURCO(7.5, 5, 229) * (1. - smoothstep(.06, .25, fwidth(dS))), junto = 1. - smoothstep(.3, 1.7, abs(abs(dS + rotoV * .8) - uVia.y * .34));
+              lodo = uRodera * enVia * smoothstep(-.02, .34, s1 * .55 + s2 * .6 + s3 * .35 + .46 * junto + .02 + mancha * .28);
+              vec3 fango = mix(vec3(.066, .044, .031), vec3(.20, .140, .098), clamp(.5 + s3 + s2 * .6, 0., 1.)); tono = mix(tono, tono * vec3(.70, .68, .70), enVia * uRodera * .55); tono = mix(tono, fango, lodo * .92);
+            }
           }
         #endif
         diffuseColor.rgb = tono * (1. + grano.x * uGrano);
@@ -150,7 +157,7 @@ function materialTerreno(esPista, esManto) {
         #else
           const float asoma = 0.;
         #endif
-        float llano = (1. - asoma) * (1. - uUrbano);
+        float llano = (1. - asoma) * (1. - uUrbano); rugosa = mix(rugosa, .42, lodo); pendR.xz += (gravilla.rg * 2. - 1.) * .55 * lodo;
         // Barro mojado: más oscuro y con brillo en lo hondo
         float barro = uEstado.y * llano * smoothstep(.12, .6, hum + (.5 - gravilla.b) * .5 + mancha * .2);
         diffuseColor.rgb = mix(diffuseColor.rgb, uTonosVia[0] * .42, barro * .8); rugosa = mix(rugosa, mix(.62, .16, smoothstep(.55, .3, gravilla.b)), barro);
@@ -158,7 +165,7 @@ function materialTerreno(esPista, esManto) {
         float seco = uEstado.x * (1. - barro) * (1. - .6 * uManto.x * (1. - enVia)) * llano * smoothstep(.02, .2, mancha) * smoothstep(1., .25, uDunas * abs(duna.x) * 2.);
         diffuseColor.rgb *= 1. - seco * .4 * smoothstep(.45, .2, placa.b); pendR.xz += (placa.rg * 2. - 1.) * vec2(1.) * seco * .5;
         // Placas de hielo entre la nieve
-        float helado = uEstado.z * llano * smoothstep(.22, .34, -mancha + (placa.b - .5) * .3);
+        float helado = uEstado.z * llano * (1. - enVia * uRodera) * smoothstep(.22, .34, -mancha + (placa.b - .5) * .3);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .62, .76), helado * .55); rugosa = mix(rugosa, .2, helado);
         pendR.xz += (gravilla.rg * 2. - 1.) * vec2(1.) * .16 * llano * (1. - helado) * (1. - uEstado.z * .7);
         // Manto: hojas caídas, guijarros y ondas que hace el viento en la arena
@@ -176,7 +183,7 @@ function materialTerreno(esPista, esManto) {
         // Granos que brillan al sol según por dónde se miren
         if (uManto.w > 0. && lejosT < 45.) { vec2 c = floor(pT.xz * 90.); float a1 = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453), a2 = fract(a1 * 57.31), giro = fract(a2 * 7. + dot(normalize(vViewPosition), vec3(31., 47., 23.))); destello = uManto.w * step(.994, a1) * smoothstep(.93, 1., giro) * (1. - smoothstep(15., 45., lejosT)) * (1. - asoma); }
         // La nieve deja pasar la luz y la devuelve azulada
-        traslucida = vec3(.55, .74, .95) * .5 * uEstado.z * (1. - asoma);
+        traslucida = vec3(.55, .74, .95) * .5 * uEstado.z * (1. - asoma) * (1. - lodo);
         #ifdef MANTO
           // Surcos y pisadas: la pendiente sale del lienzo píxel a píxel; lo hondo recibe menos luz y se ve azul
           vec3 huella = hundida(vMundo); pendR = pendR * (1. - huella.z * .7) + vec3(huella.x, 0., huella.y);
@@ -221,7 +228,7 @@ function materialTerreno(esPista, esManto) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rugosa;')
   }
   mat.pintar = (tonos, terreno, ancho, via) => {
-    uniforms.uVia.value.set(via?.curvas ?? 0, ancho, via ? 1 : 0, terreno.rodadas ?? 0); via?.tonos.forEach((c, i) => uniforms.uTonosVia.value[i].set(c)); uniforms.uTinteH.value.set(terreno.hondo ?? 0xffffff); uniforms.uSombraH.value.set(terreno.sombra ?? 0xffffff); uniforms.uMojaH.value = terreno.moja ?? 1; uniforms.uViento.value = terreno.viento ?? 0
+    uniforms.uVia.value.set(via?.curvas ?? 0, ancho, via ? 1 : 0, terreno.rodadas ?? 0); via?.tonos.forEach((c, i) => uniforms.uTonosVia.value[i].set(c)); uniforms.uTinteH.value.set(terreno.hondo ?? 0xffffff); uniforms.uSombraH.value.set(terreno.sombra ?? 0xffffff); uniforms.uMojaH.value = terreno.moja ?? 1; uniforms.uRodera.value = terreno.fango ?? 0; uniforms.uViento.value = terreno.viento ?? 0
     tonos.forEach((c, i) => uniforms.uTonos.value[i].set(c))
     uniforms.uDunas.value = terreno.dunas; uniforms.uGrano.value = terreno.grano
     uniforms.uAncho.value = ancho; uniforms.uHierba.value = terreno.hierbaCentral; uniforms.uUrbano.value = terreno.urbano ? 1 : 0

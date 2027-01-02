@@ -292,7 +292,7 @@ function cuadro(ms) {
     if (c.fantasma && (Math.hypot(c.x - foco.x, lejos) < 6.5 || carrera.espera > 0 || carrera.batir.f.length < 6)) coches[i].grupo.visible = false // no se atraviesa: se aparta de la vista
     if (!coches[i].grupo.visible) return
     coches[i].colocar(c, base, dt, Math.hypot(c.x - foco.x, lejos), calidad.rocas, enCiudad ? (x, y) => (c.tunel ?? carrera.plano).enMalla(x, y) : (x, s) => carrera.pisado.enMalla(x - centro(s), s))
-    polvo.soltar(c, carrera.mapa.colores, dt)
+    polvo.soltar(c, carrera.mapa.colores, dt, c.i ? 1 : carrera.mapa.polvareda)
   })
   if (carrera.mapa.terreno.viento) polvo.viento(foco, carrera.suelo, centro, carrera.mapa.colores.polvo, dt)
   polvo.mover(base, dt); turbos.mover(carrera, foco, base, ms / 1000); senales.mover(carrera, foco, base)

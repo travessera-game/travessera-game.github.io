@@ -82,7 +82,18 @@ const FORMA = {
   pico: (x, z) => .25 + .75 * (1 - Math.abs(2 * fbm(x, z) - 1)) ** 3 * (.55 + .45 * ruido(x * 3, z * 3)),
   cerro: (x, z) => fbm(x * 1.3, z * 1.3) ** 1.4 * 1.5,
 }
+// Sierra nevada: terreno levantado y erosionado de antemano (herramientas: luz/monte.py). Cabecera [gajos, anillos] y alturas en decímetros, de dentro afuera
+function sierraErosionada(bruma, colores, escala) {
+  const g = new Group(), geo = new BufferGeometry(), malla = new Mesh(geo, materialSierra(bruma.color, .5, 'monte', colores)); malla.frustumCulled = false; malla.visible = false; g.add(malla)
+  fetch(new URL('fondos/sierra_nieve.bin', import.meta.url).href).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() }).then(b => {
+    const d = new Int16Array(b), [G, A] = d, pos = new Float32Array(A * (G + 1) * 3)
+    for (let i = 0, k = 0; i < A; i++) for (let j = 0; j <= G; j++, k += 3) { const r = 800 * (2850 / 800) ** (i / (A - 1)), a = j / G * 2 * Math.PI; pos[k] = Math.cos(a) * r; pos[k + 1] = d[2 + i * G + j % G] / 10 * escala - 14; pos[k + 2] = Math.sin(a) * r }
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3)).setIndex(indices(A, G + 1)); geo.computeVertexNormals(); malla.visible = true
+  }).catch(e => console.error('Sin sierra', e))
+  return g
+}
 function crearSierra({ tipo, alto, colores }, bruma) {
+  if (tipo === 'monte') return sierraErosionada(bruma, colores, alto / 690)
   const g = new Group(), [abajo, arriba] = colores.map(c => new Color(c)), c = new Color(), GAJOS = 420, ANILLOS = 22
   for (const [R, niebla, escala] of [[1000, .42, .5], [1450, .62, .85], [2000, .78, 1.3]]) {
     const pos = [], col = []

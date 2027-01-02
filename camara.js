@@ -26,7 +26,7 @@ export function crearCamara() {
       camara.updateProjectionMatrix()
     },
     seguir(c, suelo, base, dt, apunta) {
-      cerca += ((apunta ? 1 : 0) - cerca) * Math.min(1, 9 * dt); const L = c.pie ? 3.4 - 1.5 * cerca : c.largo > 6 ? 5 + c.largo : c.largo < 2.5 ? 5.4 : 8, corto = a => a - 6.283185 * Math.round(a / 6.283185)
+      cerca += ((apunta ? 1 : 0) - cerca) * Math.min(1, 9 * dt); const L = c.pie ? 3.4 - 1.5 * cerca : c.largo > 6 ? 5 + c.largo : c.largo < 2.5 ? 5.4 : 7, corto = a => a - 6.283185 * Math.round(a / 6.283185)
       if (c.pie) { ang += gira; gira = 0; const f = corto(c.dir - ang); if (sinMirar > 1.6 && !apunta && Math.abs(c.v) > .6 && Math.cos(f) > -.35) ang += f * Math.min(1, 1.5 * dt); if (c.fijaCamara) ang += f * Math.min(1, 7 * dt) }
       else { ang += corto(c.dir - ang) * Math.min(1, 6 * dt); if (sinMirar > 1.3) { const k = Math.exp(-3 * dt); gira *= k; sube *= k } }
       alto += (c.y - alto) * Math.min(1, 9 * dt)
@@ -34,7 +34,7 @@ export function crearCamara() {
       // En ciudad se acerca si hay una pared detrás
       const libre = suelo.rayo ? Math.max(c.pie ? 1.1 : 2.2, suelo.rayo(c.x, c.s, -sen, -cos, L + .6) - .6) : L, corta = lejos += (libre - lejos) * Math.min(1, (libre < lejos ? 14 : 2.5) * dt)
       const hombro = c.pie ? .28 + .3 * cerca : 0, px = cos * hombro, pz = sen * hombro, T = tiembla * Math.sin(performance.now() * .09); tiembla *= Math.exp(-7 * dt)
-      camara.position.set(c.x - sen * corta * Math.cos(sube) + px, Math.max(alto + (c.pie ? 1.72 : c.largo > 6 ? 4 : c.largo < 2.5 ? 2 : 2.6) + corta * .14 + Math.sin(sube) * corta, suelo.enMalla(x - centro(s), s) + (c.pie ? .5 : 1)) + T, base - c.s + cos * corta * Math.cos(sube) + pz)
+      camara.position.set(c.x - sen * corta * Math.cos(sube) + px, Math.max(alto + (c.pie ? 1.72 : c.largo > 6 ? 4 : c.largo < 2.5 ? 2 : 2.15) + corta * .14 + Math.sin(sube) * corta, suelo.enMalla(x - centro(s), s) + (c.pie ? .5 : 1)) + T, base - c.s + cos * corta * Math.cos(sube) + pz)
       camara.lookAt(c.x + sen * 8 + px, alto + 1.3 + (c.pie ? .1 : 0) + Math.tan(c.cabeceo ?? 0) * 4 - Math.sin(sube) * 9 + T * 3, base - c.s - cos * 8 + pz)
       camara.fov = (camara.aspect < 1 ? 72 : 58) + Math.min(1.5, Math.abs(c.v) / V_MAX) * 14 - 12 * cerca + (empuja += ((c.impulso > 0 ? 9 : 0) - empuja) * Math.min(1, 5 * dt))
       camara.updateProjectionMatrix()

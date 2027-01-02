@@ -9,6 +9,7 @@ import { crearSolidos } from './reparto.js'
 import { avanzarTurbo, sitiosTurbo } from './turbo.js'
 import { conducir } from './fisicas_ciudad.js'
 import { NEUTRO, inicial, resolver } from './garaje.js'
+import { conducirReal, RALI } from './dinamica.js'
 
 const GOMA = 7
 export const V_MAX = 62, GRAVEDAD = 18
@@ -20,7 +21,7 @@ const LIBRE = 150, SALIDA = 2000 // metros a cada lado de la pista, y dónde se 
 function nuevoLibre(mapa) {
   fijarTrazado(mapa); const ancho = { ...mapa, limite: LIBRE }, suelo = crearSuelo(mapa), solidos = crearSolidos(ancho, suelo), s = SALIDA, ang = rumbo(s)
   const pisado = conCapa(suelo, solidos, mapa)
-  const tipos = { pista: { agarre: mapa.agarre * 1.1, frena: .9, roce: 0, sucio: .006 }, barro: { agarre: 2.6, frena: .6, roce: .55, sucio: .05 }, fuera: { agarre: mapa.agarre * .8, frena: .7, roce: mapa.blando * .55, sucio: .02 }, charco: { agarre: mapa.agarreCharco, frena: .4, roce: mapa.frenoCharco * .8, sucio: .1 }, rio: { agarre: 3, frena: .6, roce: .8, sucio: -.3 } }
+  const tipos = { pista: { agarre: mapa.agarre * 1.1, frena: .9, roce: 0, sucio: .006 }, barro: { agarre: 2.6, frena: .6, roce: .2, sucio: .05 }, fuera: { agarre: mapa.agarre * .8, frena: .7, roce: mapa.blando * .55, sucio: .02 }, charco: { agarre: mapa.agarreCharco, frena: .4, roce: mapa.frenoCharco * .8, sucio: .1 }, rio: { agarre: 3, frena: .6, roce: .8, sucio: -.3 } }
   const campo = { punta: V_MAX * .8, empuje: 15, superficie: (x, s) => tipos[zona({ x, s }) ?? (humedad(x, s) > .5 ? 'barro' : Math.abs(x - centro(s)) > mapa.mediaPista ? 'fuera' : 'pista')], hay: (x, s) => Math.abs(x - centro(s)) < LIBRE && s > 400, chocar: solidos.chocar }
   const c = { s, d: 0, x: centro(s), y: suelo.enMalla(0, s), vy: 0, aire: false, ang, dir: ang, v: 0, giro: 0, cabeceo: 0, balanceo: 0, zona: null, sucio: .15 }
   return { mapa, suelo, pisado, hundido: conNieve(pisado, mapa), solidos, campo, modo: 'libre', coches: [c], espera: 0 }
@@ -72,7 +73,7 @@ export function avanzar(carrera, mando, dt) {
   else {
     carrera.reloj += dt; if (coches[0].fin) mando = { giro: piloto(coches[0]).giro, gas: coches[0].v > 16 ? -.35 : .2 } // pasada la meta, sigue solo y despacio
     for (const c of coches) c.zona = c.aire ? null : zona(c)
-    const sAntes = coches[0].s; if (carrera.facil && !coches[0].fin) mando = ayudar(mando, piloto(coches[0], .8, limitar(coches[0].d, -mapa.mediaPista * .6, mapa.mediaPista * .6)).giro)
+    coches[0].sinVuelco = carrera.facil; const sAntes = coches[0].s; if (carrera.facil && !coches[0].fin) mando = ayudar(mando, piloto(coches[0], .8, limitar(coches[0].d, -mapa.mediaPista * .6, mapa.mediaPista * .6)).giro)
     moverJugador(coches[0], mando, mapa, dt)
     chocarRocas(coches[0], sAntes, carrera.solidos, mapa, dt)
     for (const r of coches) if (r.i && !r.remoto) { const s = r.s; moverJugador(r, mandoRival(r, coches, mapa), mapa, dt); if (!r.fin && !r.aire && r.v > 12 && !carrera.facil) r.v += GOMA * limitar((coches[0].s - r.s - 12) / 60, 0, 1) * dt; /* si vas escapado, aprietan */ chocarRocas(r, s, carrera.solidos, mapa, dt) }
@@ -86,7 +87,7 @@ export function avanzar(carrera, mando, dt) {
 // habil: 1 = apura al máximo lo que agarra el coche; carril = metros a un lado del centro por donde quiere ir
 const MIRA = [6, 18, 32, 48, 66, 88, 115, 150]
 export function piloto(c, habil = .8, carril = 0) {
-  const m = mapaActual(), lat = lateral(m, c.tune ?? NEUTRO, c.humedad ?? 0) * .82 * habil * Math.min(1, .62 + .06 * m.agarre), freno = (m.frena ?? FRENA) * .8; let tope = 99
+  const m = mapaActual(), lat = lateral(m, c.tune ?? NEUTRO, c.humedad ?? 0) * .82 * habil * Math.min(1, .62 + .06 * m.agarre) * (c.campo ? 1.5 : 1), freno = c.campo ? lat * .75 : (m.frena ?? FRENA) * .8; let tope = 99
   for (const a of MIRA) { const v2 = lat / Math.max(1e-4, Math.abs(curvatura(c.s + a * Math.cos(rumbo(c.s))))); tope = Math.min(tope, Math.sqrt(v2 + 2 * freno * Math.max(0, a - 8 - c.v * .1))) }
   const agarra = m.agarre * (c.tune?.agarre ?? 1), l = 7 + c.v * (.3 + .35 / agarra), s = c.s + l * Math.cos(rumbo(c.s)), rumboA = Math.atan2(centro(s) + carril - c.x, s - c.s)
   c.recta = tope > c.v + 14 // sin curva a la vista: buen sitio para el turbo
@@ -101,17 +102,42 @@ function ladera(c, mapa, dt) {
   const cae = -(c.balanceo - Math.sign(c.balanceo) * .1) * GRAVEDAD * .3 * dt, x = c.x + Math.cos(c.ang) * cae, s = c.s - Math.sin(c.ang) * cae, d = x - centro(s)
   if (Math.abs(d) < Math.abs(c.d) || Math.abs(d) < mapa.limite - 1) { c.x = x; c.s = s; c.d = d }
 }
+// El mismo agarre por mapa que usan los rivales, pasado por el modelo de neumáticos
+// Golpe frontal a más de 85 km/h: el coche sale dando vueltas de campana y cae de pie. En Fácil no pasa. vehiculos.js dibuja el giro
+const volcar = (c, lado) => { if (c.campo && c.v > 23.5 && !c.vuelco && !c.sinVuelco) { const n = c.v > 38 ? 2 : 1; c.vuelco = { t: 0, n, dura: .75 + .6 * n, lado }; c.vy = 4 + n; c.y += .06; c.aire = true } }
+function pilotar(c, mando, mapa, punta, dt) {
+  if (c.vuelco) { const q = c.vuelco; q.t += dt; mando = { gas: 0, giro: 0 }; c.limpio = false; if (!c.aire) c.v = Math.max(5, c.v - 10 * dt); if (q.t >= q.dura) { c.vuelco = null; c.r = 0; c.ang = c.dir = rumbo(c.s); c.golpe = Math.max(c.golpe ?? 0, 8) } }
+  const t = c.tune ?? NEUTRO, via = rumbo(c.s); c.campo = true
+  if (!c.aire) {
+    if (Math.abs(c.d) > mapa.mediaPista) frenar(c, .75 * (mapa.salirse ?? mapa.blando) * t.blando, dt)
+    c.humedad = humedad(c.x, c.s); if (c.humedad) frenar(c, .15 * c.humedad, dt)
+    if (c.zona) frenar(c, c.zona === 'rio' ? .35 : mapa.frenoCharco, dt)
+    if (c.golpe > 2) c.firme = .9
+    c.flojo = Math.max(0, (c.flojo ?? 0) - dt); c.firme = Math.max(0, (c.firme ?? 0) - dt)
+    if (c.firme) { const k = Math.min(1, 2.2 * dt * (1 - Math.abs(mando.giro))); c.ang += (via - c.ang) * k; c.dir += (via - c.dir) * k; c.r = (c.r ?? 0) * (1 - k) } // tras un golpe el coche se asienta enseguida
+    ladera(c, mapa, dt)
+  }
+  const liso = c.zona === 'charco' ? .45 + .5 * Math.min(1, mapa.agarreCharco / mapa.agarre) : 1
+  const suelo = { mu: lateral(mapa, NEUTRO, c.humedad ?? 0) / 9.81 * 1.02 * liso * (c.flojo ? .7 : 1) * (c.firme ? 1.2 : 1) * (mando.ayuda ? 1.3 : 1), rig: mapa.rigidez ?? 6.5, roce: .03 + .05 * (mapa.suelta ?? 0), sucio: 0 }
+  conducirReal(c, mando, { ficha: RALI, empuje: 18.5, punta, sinAtras: true, superficie: () => suelo }, dt, () => {})
+  c.limpio = false // en el campo siempre se levanta algo
+  // No se puede dar la vuelta: siempre a menos de ~49° de la pista, y nunca hacia atrás
+  const a = limitar(c.ang, via - .85, via + .85); if (a !== c.ang) { c.ang = a; c.r = 0; c.volante *= .8 } // contra el tope, las ruedas se enderezan: girarlas solo frenaría
+  c.dir = limitar(c.dir, via - .85, via + .85); c.v = Math.max(0, c.impulso > 0 ? c.v : Math.min(c.v, punta * 1.03))
+}
 function moverJugador(c, mando, mapa, dt) {
   const t = c.tune ?? NEUTRO, punta = V_MAX * t.punta
-  if (!c.aire) {
+  const real = !c.i && !c.remoto // quien juega lleva neumáticos, pesos y marchas de verdad (dinamica.js); los rivales, el modelo sencillo con el mismo agarre
+  if (real) pilotar(c, mando, mapa, punta, dt)
+  else if (!c.aire) {
     if (mando.gas > 0) c.v += 17 * t.acelera * mando.gas * (1 - c.v / punta) * dt
     else if (mando.gas < 0) c.v += (mapa.frena ?? FRENA) * mando.gas * dt
     else c.v -= 7 * dt
     if (c.v > 3) c.v -= 9 * Math.sin(c.cabeceo) * dt // cuesta arriba cuesta, cuesta abajo ayuda
     if (Math.abs(c.d) > mapa.mediaPista) frenar(c, (mapa.salirse ?? mapa.blando) * t.blando, dt) // en carrera; por libre cuenta «blando»
-    c.humedad = humedad(c.x, c.s); if (c.humedad) frenar(c, .38 * c.humedad, dt)
+    c.humedad = humedad(c.x, c.s); if (c.humedad) frenar(c, .15 * c.humedad, dt)
     if (mapa.suelta) frenar(c, mapa.suelta * .3 * Math.abs(c.giro), dt) // girar en arena clava el morro y frena
-    if (c.zona) frenar(c, c.zona === 'rio' ? .8 : mapa.frenoCharco, dt)
+    if (c.zona) frenar(c, c.zona === 'rio' ? .35 : mapa.frenoCharco, dt)
     c.v = Math.max(0, c.v)
 
     c.giro += (mando.giro - c.giro) * Math.min(1, 9 * dt); c.flojo = Math.max(0, (c.flojo ?? 0) - dt)
@@ -125,7 +151,7 @@ function moverJugador(c, mando, mapa, dt) {
     ladera(c, mapa, dt)
   } else c.ang = limitar(c.ang + mando.giro * .3 * dt, rumbo(c.s) - 1.1, rumbo(c.s) + 1.1) // en el aire apenas se corrige el morro
   // La suciedad crece al rodar, más fuera de la pista y en los charcos; el río lava
-  c.sucio = limitar((c.sucio ?? .2) + c.v * dt * (Math.abs(c.d) > mapa.mediaPista ? 6e-4 : 1.5e-4) + (c.zona === 'charco' ? .25 : c.zona === 'rio' ? -.5 : 0) * dt, 0, 1)
+  c.sucio = limitar((c.sucio ?? .2) + c.v * dt * (Math.abs(c.d) > mapa.mediaPista ? 6e-4 : 1.5e-4) + (c.zona === 'charco' ? .9 : c.zona === 'rio' ? -.5 : 0) * dt, 0, 1)
   c.s += c.v * Math.cos(c.dir) * dt
   c.x += c.v * Math.sin(c.dir) * dt
   c.d = c.x - centro(c.s)
@@ -134,7 +160,7 @@ function moverJugador(c, mando, mapa, dt) {
     c.x = centro(c.s) + c.d
     frenar(c, 2.6, dt)
     const v = rumbo(c.s)
-    c.ang += (v - c.ang) * Math.min(1, 5 * dt)
+    c.ang += (v - c.ang) * Math.min(1, (c.campo ? 14 : 5) * dt) // con neumáticos de verdad, seguir apuntando a la pared se come la velocidad
     c.dir = v
   }
 }
@@ -159,11 +185,11 @@ function chocarRocas(c, sAntes, solidos, mapa, dt) {
       const libre = cabe ? fuera : Math.sign(dr) * (Math.abs(dr) - w), via = rumbo(c.s)
       if (flanco || e < .4) { // roce
         const hacia = Math.sin(c.dir - via) * Math.sign(libre - c.d)
-        if (hacia < 0) { c.golpe = -hacia * c.v; c.v *= Math.max(.5, 1 + hacia * 2.4); c.dir = via; c.ang += (via - c.ang) * .3 }
+        if (hacia < 0) { c.golpe = -hacia * c.v; c.v *= Math.max(.5, 1 + hacia * 2.4 * Math.min(1, c.v / 14)); c.dir = via; c.ang += (via - c.ang) * (c.campo ? .6 : .3) }
         c.d = libre
       } else {
-        if (!(c.pegado > 0)) { c.golpe = c.v; c.v = Math.max(Math.min(c.v, 10), c.v * .4) } // se paga una vez por golpe, no en cada paso
-        c.pegado = .5; c.s = sAntes; c.dir = via; c.ang += (via - c.ang) * Math.min(1, 6 * dt)
+        if (!(c.pegado > 0)) { volcar(c, dr < c.d ? 1 : -1); c.golpe = c.v; c.v = Math.max(Math.min(c.v, 10), c.v * .4) } // se paga una vez por golpe, no en cada paso
+        c.pegado = .5; c.s = sAntes; c.dir = via; c.ang += (via - c.ang) * Math.min(1, (c.campo ? 16 : 6) * dt); if (c.campo) c.r = 0
         c.d += Math.sign(libre - c.d) * Math.min(Math.abs(libre - c.d), 14 * dt); vez = 4
       }
       c.x = centro(c.s) + c.d

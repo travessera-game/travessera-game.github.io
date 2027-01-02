@@ -3,6 +3,8 @@ import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, Ins
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { cargarAparcados } from './aparcados.js'
 import { conCoches } from './materiales.js'
+import { hoja } from './pintura.js'
+import { CHAPA, fichaCoche } from './carro_glsl.js'
 import { MOTOS, crearTrafico, chocarTrafico } from './trafico.js'
 import { mecer } from './dinamica.js'
 export const TRAFICOS = { Nada: 0, Poco: 12, Normal: 26, Mucho: 32 }
@@ -10,31 +12,36 @@ const MAX = 48, url = f => new URL(f, import.meta.url).href
 const PINTURA = [0xb9b9b5, 0xb9b9b5, 0x8d9196, 0x4a4d52, 0x15161a, 0x15161a, 0x24344f, 0x1c4a5c, 0x7d1512, 0x6e6a5c, 0x3c4a40].map(c => new Color(c))
 // Radio, semiancho, ejes y vía de las ruedas de los coches propios (scripts/aparcados.mjs)
 const MED = { urbano: [.32, .215, [-1.24, 1.22], .755], suv: [.42, .285, [-1.35, 1.32], .83], furgoneta: [.34, .215, [-1.4, 1.36], .77] }
-function material(mapa, chapa) {
+// tipo: los coches propios llevan la misma plantilla que los aparcados
+function material(mapa, chapa, tipo) {
+  const [a, b, l] = tipo ? hoja(tipo) : [], ficha = tipo && fichaCoche({ uMasc: { value: a }, uDesg: { value: b }, uLuces: { value: l } }, tipo)
   const m = new MeshStandardMaterial({ roughness: .5, map: mapa ?? null, vertexColors: !mapa, envMap: [...conCoches].find(q => q.envMap)?.envMap ?? null }); conCoches.add(m) // reflejan el cielo como los demás coches
   m.onBeforeCompile = s => {
-    if (mapa) s.uniforms.uChapa = { value: chapa }
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aEje, iPinta, iCoche, iMece; varying vec3 vPinta, vLocal; varying float vFreno, vRueda, vMarca; ${mapa ? '' : 'attribute float aRug, aTinte; varying vec2 vRugT;'}
+    if (mapa) s.uniforms.uChapa = { value: chapa }; if (tipo) Object.assign(s.uniforms, ficha)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aEje, iPinta, iCoche, iMece; varying vec3 vPinta, vLocal, vCaraL, vOjoL; varying float vFreno, vRueda, vMarca; ${mapa ? '' : 'attribute float aRug, aTinte; varying vec2 vRugT;'}
       vec2 rodar(vec2 p, float a) { float s = sin(a), c = cos(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
       // iMece = (rueda delantera, morro arriba, tumbada): solo se inclina la carrocería; las ruedas siguen en el suelo
       vec3 inclina(vec3 p) { p.yz = rodar(p.yz, iMece.y); p.xy = rodar(p.xy, iMece.z); return p; }`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (aEje.z > .5) objectNormal.yz = rodar(objectNormal.yz, -iCoche.x / max(.2, aEje.x));\nif (aEje.z > .5 && aEje.y < 0.) objectNormal.xz = rodar(objectNormal.xz, iMece.x); else if (aEje.z < .5) objectNormal = inclina(objectNormal);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aEje.z > .5) transformed.yz = rodar(transformed.yz - aEje.xy, -iCoche.x / max(.2, aEje.x)) + aEje.xy;
-        if (aEje.z > .5 && aEje.y < 0.) { vec2 centro = vec2(aEje.z > 1.5 ? 0. : sign(position.x) * aEje.z, aEje.y); transformed.xz = rodar(transformed.xz - centro, iMece.x) + centro; } else if (aEje.z < .5) transformed = inclina(transformed - vec3(0., .35, 0.)) + vec3(0., .35, 0.);
-        vPinta = iPinta; vLocal = position; vFreno = iCoche.y; vMarca = iCoche.z; vRueda = step(.5, aEje.z); ${mapa ? '' : 'vRugT = vec2(aRug, aTinte);'}`)
+        if (aEje.z > .5 && aEje.y < 0.) { vec2 centro = vec2(aEje.z > 1.5 ? 0. : sign(position.x) * aEje.z, aEje.y); transformed.xz = rodar(transformed.xz - centro, iMece.x) + centro; } else if (aEje.z < .5 && position.y > .016) transformed = inclina(transformed - vec3(0., .35, 0.)) + vec3(0., .35, 0.);
+        vPinta = iPinta; vLocal = position; vCaraL = normal; vOjoL = (vec4((modelMatrix * instanceMatrix * vec4(position, 1.)).xyz - cameraPosition, 0.) * (modelMatrix * instanceMatrix)).xyz; vFreno = iCoche.y; vMarca = iCoche.z; vRueda = step(.5, aEje.z); ${mapa ? '' : 'vRugT = vec2(aRug, aTinte);'}`)
     // La goma, la chapa y el cristal responden distinto a la luz
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPinta, vLocal; varying float vFreno, vRueda, vMarca; ${mapa ? 'uniform sampler2D uChapa;' : 'varying vec2 vRugT;'}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPinta, vLocal, vCaraL, vOjoL; varying float vFreno, vRueda, vMarca; ${mapa ? 'uniform sampler2D uChapa;' : 'varying vec2 vRugT;'}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float chapa = ${mapa ? 'texture2D(uChapa, vMapUv).r * (1. - vRueda)' : 'step(.99, vRugT.y)'}; vec3 pinta = vPinta;
         if (vMarca > .5 && vMarca < 1.5) pinta = abs(vLocal.x) > .62 && vLocal.z > -.62 && vLocal.z < 1.25 && vLocal.y < .98 ? vec3(.86, .52, .02) : vec3(.012);
         if (vMarca > 1.5 && vMarca < 2.5) pinta = vLocal.y > .50 && vLocal.y < .86 && abs(vLocal.x) > .5 ? (fract(vLocal.z / .62) < .5 == vLocal.y > .68 ? vec3(.02, .10, .42) : vec3(.72)) : vec3(.74); // patrulla inventada: blanca con damero azul
         // taxi de Barcelona: negro con las puertas amarillas
         ${mapa ? 'float lum = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b); diffuseColor.rgb = mix(diffuseColor.rgb, pinta * min(1.15, .35 + lum * .95), chapa);' : 'diffuseColor.rgb = mix(vColor, pinta, chapa);'}
-        float rojo = smoothstep(.12, .3, diffuseColor.r - max(diffuseColor.g, diffuseColor.b) * 1.5) * (1. - chapa) * step(vMarca > 2.5 ? .7 : 1.2, vLocal.z);`)
+        float rojo = smoothstep(.12, .3, diffuseColor.r - max(diffuseColor.g, diffuseColor.b) * 1.5) * (1. - chapa) * step(vMarca > 2.5 ? .7 : 1.2, vLocal.z)${tipo ? ' * 0.' : ''};`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${mapa ? 'mix(mix(.16, .8, vRueda), .20, chapa)' : 'mix(vRugT.x, .20, chapa)'};`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor = .35 * chapa;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .03, .02) * rojo * (.25 + 1.8 * vFreno);')
   }
-  m.customProgramCacheKey = () => 'trafico' + Boolean(mapa); return m
+  const antes = m.onBeforeCompile
+  if (tipo) m.onBeforeCompile = s => { antes(s); s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', '#include <envmap_physical_pars_fragment>' + CHAPA).replace('float metalnessFactor = .35 * chapa;', `chapaC(vLocal, normalize(vCaraL), normalize(vOjoL), inverseTransformDirection(normalize(-vViewPosition), viewMatrix), inverseTransformDirection(normalize(vNormal), viewMatrix), length(vViewPosition), chapa, vFreno, 1., diffuseColor.rgb, roughnessFactor); float metalnessFactor = metalC;`)
+    .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= hondo; reflectedLight.indirectSpecular *= hondo;').replace('vec3 outgoingLight =', 'totalEmissiveRadiance += brillaC;\nvec3 outgoingLight =') }
+  m.customProgramCacheKey = () => 'trafico' + Boolean(mapa) + Boolean(tipo); return m
 }
 // aEje.z = 1 en las ruedas pasa a ser la distancia del centro de la rueda al eje del coche: así las de delante doblan sobre sí mismas
 function conVia(e, p) {
@@ -51,7 +58,7 @@ async function cargarModelos() {
   for (const [n, [R, A, ejes, via]] of Object.entries(MED)) {
     const g = propios['COCHE_' + n][0].clone(), p = g.attributes.position, e = new Float32Array(p.count * 3)
     for (let i = 0; i < p.count; i++) { const x = Math.abs(p.getX(i)), z0 = ejes.find(z => Math.hypot(p.getY(i) - R, p.getZ(i) - z) < R + .004 && x > via - A / 2 - .004 && x < via + A / 2 + .004); if (z0 !== undefined) e.set([R, z0, via], i * 3) }
-    g.setAttribute('aEje', new BufferAttribute(e, 3)); r[n] = [g, propio]
+    g.setAttribute('aEje', new BufferAttribute(e, 3)); r[n] = [g, material(null, null, n)]
   }
   // scripts/motos.mjs: las motos salen con piloto; _sola es la que nadie lleva
   for (const n of MOTOS) { r[n] = [propios[`COCHE_${n}_piloto`][0], propio]; r[n + '_sola'] = [propios['COCHE_' + n][0].clone(), propio] }

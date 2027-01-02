@@ -8,7 +8,7 @@ const LEJOS = [3, 7, 12, 18, 25, 34, 45, 60, 78, 100, 128, 165, 215, 280, 370, 5
 export function crearSuelo(mapa) {
   const m = mapa.mediaPista
   // Columnas de la malla: juntas cerca del camino, separadas a lo lejos
-  const lado = mapa.relieve ? [m, ...LEJOS.map(d => m + d)] : [m, m + .12, m + 5.3, 40, 100, 300, 1150]
+  const lado = mapa.relieve ? [m, ...mapa.cuneta ? [m + 1.2] : [], ...LEJOS.map(d => m + d)] : [m, m + .12, m + 5.3, 40, 100, 300, 1150]
   const cols = [...lado.map(d => -d).reverse(), 0, ...lado]
 
   function altura(d, s) {
@@ -32,7 +32,7 @@ export function crearSuelo(mapa) {
   function capa(d, s) {
     if (!fuera) return 0
     const x = centro(s) + d, p = charco(Math.round((s - 200) / cadaCharco())), hielo = suave(1, 1.7, Math.hypot((s - p.s) / p.rs, (x - p.x) / p.rx))
-    return (enCamino * (1 - onda + 2 * onda * ruido(x / 3.1, s / 5.3)) + suave(m - 3, m + 3, Math.abs(d)) * (fuera - enCamino) * (.75 + .5 * ruido(x / 7, s / 9))) * hielo + (mapa.barro ? mapa.barro * humedad(x, s) * (.7 + .6 * ruido(x / 2.3, s / 3.7)) * hielo : 0)
+    return (enCamino * (1 - onda + 2 * onda * ruido(x / 3.1, s / 5.3)) + suave(m - 3, m + 3, Math.abs(d)) * (fuera - enCamino) * (.75 + .5 * ruido(x / 7, s / 9))) * hielo + (mapa.cuneta ? mapa.cuneta * (.45 + ruido(x / 2.7, s / 4.1)) * Math.exp(-(((Math.abs(d) - m - 1) / 1.1) ** 2)) * Math.max(.2, hielo) : 0) /* caballón que deja la quitanieves */ + (mapa.barro ? mapa.barro * humedad(x, s) * (.7 + .6 * ruido(x / 2.3, s / 3.7)) * hielo : 0)
   }
   // Parte de la capa que aguanta el peso: la tierra seca casi toda, el barro poca
   const flota = (d, s) => (mapa.flota ?? 0) * (1 - .75 * humedad(centro(s) + d, s))

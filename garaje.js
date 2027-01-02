@@ -1,5 +1,5 @@
 // Lo que se puede elegir de cada coche y los perfiles guardados. Sin dibujo: lo prueban prueba_garaje.mjs y lo usan vehiculos.js e interfaz.js
-export const TIPOS = { buggy: 'Buggy', jeep: 'Jeep', suv: '4x4', urbano: 'Urbano', taxi: 'Taxi', furgoneta: 'Furgoneta' }
+export const TIPOS = { buggy: 'Buggy', jeep: 'Jeep', suv: '4x4', todoterreno: 'Todoterreno', urbano: 'Urbano', taxi: 'Taxi', furgoneta: 'Furgoneta' }
 // [rugosidad, metal]. «Usada» es la chapa de siempre, entre 0,5 y 0,6
 export const ACABADOS = { Usada: [.55, 0], Mate: [.85, 0], Satinado: [.38, .1], Brillante: [.14, 0], Metalizado: [.3, .7] }
 const AUTO = 'Según el mapa', si = ['Sin', 'Con'], color = v => ({ color: v })
@@ -45,7 +45,7 @@ export function crearPerfiles(almacen) {
 }
 // Cómo es cada coche en carrera: corre, acelera, agarra, cuánto le frena salirse y lo que pesa en un choque. Lo que se gana por un lado se pierde por otro
 const FICHA = {
-  buggy: { punta: .98, acelera: 1.1, agarre: 1, blando: .75, peso: .75 }, jeep: { punta: .97, acelera: 1.02, agarre: 1.04, blando: .65, peso: 1.1 }, suv: { punta: 1.03, acelera: .95, agarre: 1.05, blando: .9, peso: 1.3 },
+  buggy: { punta: .98, acelera: 1.1, agarre: 1, blando: .75, peso: .75 }, jeep: { punta: .97, acelera: 1.02, agarre: 1.04, blando: .65, peso: 1.1 }, suv: { punta: 1.03, acelera: .95, agarre: 1.05, blando: .9, peso: 1.3 }, todoterreno: { punta: 1, acelera: .99, agarre: 1.04, blando: .9, peso: 1.35 },
   urbano: { punta: 1.05, acelera: 1, agarre: .95, blando: 1.4, peso: .9 }, taxi: { punta: 1.04, acelera: 1.04, agarre: .97, blando: 1.35, peso: .95 }, furgoneta: { punta: .94, acelera: .92, agarre: .92, blando: 1.2, peso: 1.6 },
 }
 export const fichaDe = tipo => FICHA[tipo] ?? FICHA.jeep
@@ -65,11 +65,12 @@ export function tuning(c, mapa) {
   return t
 }
 // De serie en cada mapa: ruedas y accesorios que pide el terreno
-const SERIE = { desierto: ['Tacos', 'defensa', 'faros'], jungla: ['Tacos', 'defensa', 'escape', 'carga', 'barras'], nieve: ['Nieve con clavos', 'faros', 'carga', 'defensa'], gracia: ['Asfalto'] }
+const SERIE = { desierto: ['Tacos', 'defensa', 'faros'], jungla: ['Tacos', 'defensa', 'escape', 'carga', 'barras'], nieve: ['Nieve con clavos', 'faros', 'carga', 'defensa', 'trasera', 'barras'], gracia: ['Asfalto'] }
 export function resolver(cfg, tipo, mapa) {
   const s = SERIE[mapa] ?? SERIE.gracia, elegido = Object.keys(TIPOS).find(k => TIPOS[k] === cfg.tipo), t = elegido ?? tipo, r = { ...cfg, tipo: t }
   if (r.neumatico === AUTO) r.neumatico = s[0]
-  if (r.llanta === AUTO) r.llanta = t === 'furgoneta' || t === 'jeep' ? 'Acero' : t === 'buggy' || t === 'suv' ? 'Multirradio' : 'Cinco radios'
+  if (t === 'todoterreno' && r.c1 === OPCIONES.c1[1].color && r.c2 === OPCIONES.c2[1].color) { r.c1 = '#8c1517'; r.c2 = '#d9dad6' } // de serie sale rojo; si has elegido color, manda el tuyo
+  if (r.llanta === AUTO) r.llanta = t === 'furgoneta' || t === 'jeep' || t === 'todoterreno' ? 'Acero' : t === 'buggy' || t === 'suv' ? 'Multirradio' : 'Cinco radios'
   r.puestos = ACCESORIOS.filter(a => cfg[a] === 'Con' || (cfg[a] === AUTO && s.includes(a)))
   r.tune = tuning(r, mapa)
   return r

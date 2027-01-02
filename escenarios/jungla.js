@@ -19,16 +19,16 @@ const tronco = leno([
 
 export default {
   titulo: 'Jungla',
-  agarre: 5.6, agarreCharco: 2, frenoCharco: 1.1, blando: .45, salirse: 1.3, nivel: 1.06, mediaPista: 7.5, limite: 11.5,
+  agarre: 5.6, agarreCharco: 2, frenoCharco: .4, blando: .45, salirse: 1, nivel: 1.06, mediaPista: 7.5, limite: 11.5,
   curvas: 1, quiebro: 36, lateral: 13, subvira: .2, frena: 23, desnivel: 3.2, salto: 1.5, charco: [3.4, 6], cada: 260, rio: 900, barro: .17, // barro: cuánto se hunde junto al agua
   vehiculos: ['jeep', 'suv', 'jeep', 'jeep', 'suv', 'jeep'], oxido: .4,
   baches: .8, capa: [.04, .07, .5], flota: .72, pisa: .6, tapa: 14, hielo: false,
   relieve: (x, s) => fbm(x / 120, s / 120) * 40 - 11 + ruido(x / 20, s / 20) * 2,
-  foto: 'cumulos', nubes: 0.62, grado: [1.02, 1.08, .32, 0xd2e4dc], // grado: saturación, contraste, viñeta y tono de las sombras
+  foto: 'cumulos', nubes: 0.62, grado: [.97, 1.17, .36, 0xc2d6d6], // grado: saturación, contraste, viñeta y tono de las sombras
   terreno: { manto: [1, .8, 0, 0], dunas: .6, grano: .5, hierbaCentral: 1, piedra: [0x3b3f35, 0x74796a], roca: [.8, .68], grietas: .45, mojado: 1, hielo: 0, hondo: 0x7a6048, sombra: 0x4c4038, moja: .16, rodadas: .3 }, huella: 0x3d2614,
   suciedad: { color: 0x4a3420, cantidad: 1 }, arriba: { color: 0x47502f, cantidad: .45 },
-  bruma: { color: 0xc4e2d2, cerca: 35, lejos: 520, densa: .0042, alto: 6 }, sol: { alto: 43, giro: -40, color: 0xfff0c8, fuerza: 3.7, cielo: 0xcfe8d2, suelo: 0x6f7a45, ambiente: 1.35 }, agua: { hondo: 0x33240f, luz: 0x6b5836, turbia: .9, refleja: .1 }, sierra: { tipo: 'cerro', alto: 330, colores: [0x24452e, 0x5a7a4c] },
-  colores: { cielo: 0x86cbd6, suelo: [0x2e3a20, 0x465232, 0x666f42], pista: [0x6b4526, 0x94683f, 0xb58a5c], charco: 0x5a4526, polvo: 0x9a764c },
+  bruma: { color: 0xc4e2d2, cerca: 35, lejos: 520, densa: .0042, alto: 6 }, sol: { alto: 36, giro: -40, color: 0xffe9bd, fuerza: 4.7, cielo: 0xbfd6d6, suelo: 0x5a6340, ambiente: 1.02 }, agua: { hondo: 0x3f3a22, luz: 0xa89a66, turbia: .72, refleja: .95 }, sierra: { tipo: 'cerro', alto: 330, colores: [0x24452e, 0x5a7a4c] },
+  colores: { cielo: 0x86cbd6, suelo: [0x2e3a20, 0x465232, 0x666f42], pista: [0x6b4526, 0x94683f, 0xb58a5c], charco: 0x86754e, polvo: 0x9a764c },
   vegetal: { corteza: [0x2e241a, 0x6d5a42], tinte: 0xffffff, posa: 0x4a3018, cuanto: [1, 0, .5, 1] },
   especies: [
     { roca: 'V_gigante', tronco: 1.5, paso: 19, n: 2, desde: 17, hasta: 130, alcance: 520, escala: [.8, 1.35], claros: .12 },

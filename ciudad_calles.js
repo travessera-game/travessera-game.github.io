@@ -1,11 +1,12 @@
 // Materiales de calle de Gràcia, calculados en metros del mundo para que no haya cortes entre sectores.
 import { MOJADO, RELOJ } from './hora.js'
-import { MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector4 } from 'three'
+import { MeshStandardMaterial, NearestFilter, RedFormat, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector4 } from 'three'
 import { RUIDO } from './terreno.js'
 
 // Distancia al bordillo en todo el barrio: ver docs/PIPELINE.md (bordes.mjs). Oeste, sur, ancho y alto en metros
 const bordes = new TextureLoader().load(new URL('ciudad/bordes.webp', import.meta.url).href), MARCO = new Vector4(-205, -1252, 3992 * .53, 4040 * .53)
 bordes.anisotropy = 4
+const hilo = new TextureLoader().load(new URL('ciudad/hilo.webp', import.meta.url).href); hilo.format = RedFormat; hilo.magFilter = hilo.minFilter = NearestFilter; hilo.generateMipmaps = false
 export const texturasPiso = []
 const piso = (n, srgb) => { const t = new TextureLoader().load(new URL(`texturas/piso_${n}.webp`, import.meta.url).href); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 16; texturasPiso.push(t); if (srgb) t.colorSpace = SRGBColorSpace; return { value: t } }
 // Rampas del túnel de Lesseps (tunel_vista.js): dentro de estos tramos no se pinta el suelo del barrio
@@ -16,9 +17,13 @@ export const FOSO = `
 export const PISOS = { uAdoC: piso('adoquin_c', true), uAdoF: piso('adoquin_f'), uLosC: piso('losa_c', true), uAsf: piso('asfalto'), uLosF: piso('losa_f'), uPanC: piso('panot_flor_c', true), uPanF: piso('panot_flor_f'), uPasC: piso('panot_pastilla_c', true), uPasF: piso('panot_pastilla_f') }
 
 const COMUN = /* glsl */`
-  uniform sampler2D uAsf; uniform sampler2D uBordes, uAdoC, uAdoF, uLosC, uLosF, uPanC, uPanF, uPasC, uPasF; uniform vec4 uMarco;
+  uniform sampler2D uAsf, uHilo; uniform sampler2D uBordes, uAdoC, uAdoF, uLosC, uLosF, uPanC, uPanF, uPasC, uPasF; uniform vec4 uMarco;
   // x = metros desde el bordillo hacia dentro de la calle, y = lo mismo en la calle que cruza, z = media calzada
-  vec3 alBordillo() { vec3 t = texture2D(uBordes, (vMundo - uMarco.xy) / uMarco.zw).rgb; return vec3(12. - t.xy * 16., t.z * 12.); }
+  // Leída con curva suave (B-spline, 4 lecturas): los escalones de 6 cm de la textura hacían ondular los bordillos
+  vec3 alBordillo() { vec2 t = vec2(textureSize(uBordes, 0)), p = (vMundo - uMarco.xy) / uMarco.zw * t - .5, i = floor(p), f = p - i, g = 1. - f, w0 = g * g * g / 6., w1 = (4. - 6. * f * f + 3. * f * f * f) / 6., w3 = f * f * f / 6., w2 = 1. - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, u = (i - .5 + w1 / a) / t, v = (i + 1.5 + w3 / b) / t;
+    vec3 c = a.y * (a.x * texture2D(uBordes, u).rgb + b.x * texture2D(uBordes, vec2(v.x, u.y)).rgb) + b.y * (a.x * texture2D(uBordes, vec2(u.x, v.y)).rgb + b.x * texture2D(uBordes, v).rgb); return vec3(12. - c.xy * 16., c.z * 12.); }
+  // Gira el dibujo del suelo para que vaya al hilo de la calle. x = a lo largo del bordillo (o cruzado: el ángulo va módulo 90°)
+  vec2 alHilo(vec2 p) { float a = floor(texture2D(uHilo, (p - uMarco.xy) / uMarco.zw).r * 255. / 14. + .5) * .0872665; return vec2(cos(a) * p.x + sin(a) * p.y, -sin(a) * p.x + cos(a) * p.y); }
   float banda(float x, float a, float b) { float w = fwidth(x) * .75 + .004; return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }
   float azar1(ivec2 c) { return gradiente(c).x * .5 + .5; }
   // Losas: x = junta (0-1), y = tono al azar. Las juntas se desvanecen cuando ya no caben en un píxel
@@ -53,14 +58,14 @@ const ASFALTO = /* glsl */`
   // Charcos en lo hondo: agua quieta que refleja
   float pz = octava(ivec2(1), ivec2(31), 101).x + .35 * octava(ivec2(1), ivec2(5), 7).x, ch = smoothstep(.36, .43, pz) * step(.35, B.x + cruce); col *= 1. - .55 * ch; rug = mix(rug, .035, ch); relieve *= 1. - ch;
   // Rigola: franja de hormigón claro que recoge el agua junto al bordillo
-  float rig = fuera * banda(B.x, -.6, .32); vec2 lr = losas(vMundo, vec2(.6), .006, 0.);
-  col = mix(col, vec3(.33, .32, .30) * (.86 + .25 * lr.y) * (1. + .12 * g), rig); rug = mix(rug, .8, rig);
+  float rig = fuera * banda(B.x, -.6, .32); vec2 hiloR = alHilo(vMundo); if (abs(dFdx(B.x) * dFdy(hiloR.y) - dFdy(B.x) * dFdx(hiloR.y)) > abs(dFdx(B.x) * dFdy(hiloR.x) - dFdy(B.x) * dFdx(hiloR.x))) hiloR = hiloR.yx; vec2 lr = vec2(1. - smoothstep(.006, .012 + wp, abs(fract(hiloR.x / .6 + .5) - .5) * .6), azar1(ivec2(floor(hiloR.x / .6), 3)));
+  col = mix(col, vec3(.33, .32, .30) * (.80 + .30 * lr.y) * (1. + .12 * g) * (1. - .45 * lr.x * (1. - smoothstep(.05, .2, wp))) * (1. - .35 * banda(B.x, .10, .2)), rig); rug = mix(rug, .8, rig);
   // Línea blanca de borde en las calles anchas
   float bl = fuera * step(3.6, B.z) * banda(B.x, .46, .58) * smoothstep(-.75, -.2, .5 - g); col = mix(col, vec3(.66, .66, .63), bl * .9);
 `
 // Losas, adoquines y panots: texturas de scripts/texturas_piso.py, repetidas cada 2 m. El desgaste a gran escala evita que se note la repetición
 const LEER = /* glsl */`
-  vec2 uvP = vMundo / 2., gxP = dFdx(uvP), gyP = dFdy(uvP); float m = octava(ivec2(1), ivec2(11), 11).x + .5 * octava(ivec2(1), ivec2(3), 57).x, sucio = smoothstep(.15, .6, octava(ivec2(1), ivec2(2), 71).x);
+  vec2 enHilo = alHilo(vMundo), uvP = enHilo / 2., gxP = dFdx(vMundo) / 2., gyP = dFdy(vMundo) / 2.; float m = octava(ivec2(1), ivec2(11), 11).x + .5 * octava(ivec2(1), ivec2(3), 57).x, sucio = smoothstep(.15, .6, octava(ivec2(1), ivec2(2), 71).x);
   vec3 B = alBordillo(); float cruce = smoothstep(-.6, .1, B.y);
 `
 const ADOQUIN = LEER + /* glsl */`
@@ -74,7 +79,8 @@ const ADOQUIN = LEER + /* glsl */`
 `
 const ACERA = LEER + /* glsl */`
   vec3 col; vec4 cL = textureGrad(uLosC, uvP * .55 + .13, gxP * .55, gyP * .55); float g = octava(ivec2(20), ivec2(1), 5).x;
-  if (vArriba < .5) { col = vec3(.46, .45, .43) * (.75 + .5 * cL.g / .4) * (1. + .1 * g); rug = .7; } // cara del bordillo, de granito
+  float wl = fwidth(vMundo.x) + fwidth(vMundo.y); if (abs(dFdx(B.x) * dFdy(enHilo.y) - dFdy(B.x) * dFdx(enHilo.y)) > abs(dFdx(B.x) * dFdy(enHilo.x) - dFdy(B.x) * dFdx(enHilo.x))) enHilo = enHilo.yx; vec2 pieza = vec2((1. - smoothstep(.006, .012 + wl, .5 - abs(fract(enHilo.x) - .5))) * (1. - smoothstep(.05, .25, wl)), azar1(ivec2(floor(enHilo.x), 1))); // granito en piezas de 1 m
+  if (vArriba < .5) { col = vec3(.40, .39, .375) * (.84 + .22 * pieza.y) * (1. + .16 * g + .12 * m) * (1. - .55 * pieza.x); rug = .74; } // cara del bordillo, de granito
   else {
     bool flor = azar1(ivec2(floor(vMundo / 130.)) + 5) > .34; // cada zona del barrio lleva un panot
     vec4 c = flor ? textureGrad(uPanC, uvP, gxP, gyP) : textureGrad(uPasC, uvP, gxP, gyP), f = flor ? textureGrad(uPanF, uvP, gxP, gyP) : textureGrad(uPasF, uvP, gxP, gyP);
@@ -82,7 +88,7 @@ const ACERA = LEER + /* glsl */`
     // Obra tapada con cemento liso
     ivec2 cp = ivec2(floor(vMundo / 13.)); vec2 q = vMundo - (vec2(cp) + .5) * 13. - 3. * gradiente(cp + 7), t = .5 + .9 * abs(gradiente(cp + 31)); float d = max(abs(q.x) - t.x, abs(q.y) - t.y), ob = step(.72, azar1(cp + 3)) * (1. - smoothstep(0., .015 + fwidth(d), d)); col = mix(col, vec3(.25, .245, .235) * (1. + .12 * g + .2 * m), ob); pend *= 1. - .9 * ob;
     // Piedra del bordillo: granito en piezas de 1 m
-    float piedra = banda(-B.x, -.3, .2) * (1. - cruce); vec2 lb = losas(vMundo, vec2(1.), .005, 0.);
+    float piedra = banda(-B.x, -.3, .2) * (1. - cruce); vec2 lb = pieza;
     col = mix(col, vec3(.47, .46, .44) * (.7 + .55 * cL.g / .4) * (.9 + .16 * lb.y) * (1. - .5 * lb.x), piedra); rug = mix(rug, .66, piedra); pend *= 1. - piedra;
   }
 `
@@ -102,7 +108,7 @@ function calle(codigo, extra, sinFoso) {
   const m = new MeshStandardMaterial({ metalness: 0, envMapIntensity: .45, ...extra })
   m.customProgramCacheKey = () => codigo + Boolean(sinFoso) // sin esto three reutiliza el primer programa en todas y la acera sale de asfalto
   m.onBeforeCompile = s => {
-    s.uniforms.uBase = { value: 0 }; s.uniforms.uBordes = { value: bordes }; s.uniforms.uMarco = { value: MARCO }; s.uniforms.uMojado = MOJADO; s.uniforms.uReloj = RELOJ; Object.assign(s.uniforms, PISOS, HUECO)
+    s.uniforms.uBase = { value: 0 }; s.uniforms.uBordes = { value: bordes }; s.uniforms.uHilo = { value: hilo }; s.uniforms.uMarco = { value: MARCO }; s.uniforms.uMojado = MOJADO; s.uniforms.uReloj = RELOJ; Object.assign(s.uniforms, PISOS, HUECO)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMundo; varying float vArriba;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 enMundo = modelMatrix * vec4(position, 1.); vMundo = vec2(enMundo.x, -enMundo.z); vArriba = normal.y;')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vArriba; uniform float uMojado, uReloj;\n' + RUIDO + COMUN + FOSO)

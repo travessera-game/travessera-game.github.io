@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { materiales, sombraHojas } from './materiales.js'
 import { cargar } from './rocas.js'
 import { hoja } from './pintura.js'
+import { CHAPA, fichaCoche } from './carro_glsl.js'
 import { MODELOS, MOTOS } from './trafico.js'
 import { cargarAparcados, posar, repartirAparcados } from './aparcados.js'
 import { INTERIOR } from './interiores.js'
@@ -153,15 +154,11 @@ export function crearCiudad(escena, renderer, fallo) {
   const conReflejo = [matPiezas, matMoldura]
   // Coches aparcados: lunas, molduras y juntas de puertas salen de la misma plantilla que el coche del jugador, proyectada. En los vértices quedaban a dentelladas
   const MASCARA = new Map([['COCHE_urbano', 'urbano'], ['COCHE_suv', 'suv'], ['COCHE_furgoneta', 'furgoneta']]), matCoche = n => {
-    const m = new MeshStandardMaterial({ vertexColors: true }), [a, b] = hoja(MASCARA.get(n)); conReflejo.push(m); m.customProgramCacheKey = () => 'aparcado'
-    m.onBeforeCompile = s => { pintaPiezas(s); s.uniforms.uMasc = { value: a }; s.uniforms.uDesg = { value: b }
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMasc, uDesg;').replace('float roughnessFactor = vRug;', `float roughnessFactor = vRug;
-        if (vCristal > 5.) { vec3 nO = normalize(vCara), dx = dFdx(vSitio), dy = dFdy(vSitio); vec2 uv, gx, gy; const vec2 T = vec2(4.8, 6.2);
-          if (abs(nO.z) > .33 && abs(nO.z) > abs(nO.x) * .8) { uv = vec2(vSitio.x + (nO.z > 0. ? 1. : 3.5), 4.1 + vSitio.y); gx = dx.xy; gy = dy.xy; }
-          else if (abs(nO.x) > .55) { uv = vec2(2.4 - vSitio.z, vSitio.y); gx = vec2(-dx.z, dx.y); gy = vec2(-dy.z, dy.y); }
-          else { uv = vec2(2.4 - vSitio.z, 3.1 + vSitio.x); gx = vec2(-dx.z, dx.x); gy = vec2(-dy.z, dy.x); }
-          vec3 ms = textureGrad(uMasc, uv / T, gx / T, gy / T).rgb; float ju = textureGrad(uDesg, uv / T, gx / T, gy / T).g;
-          diffuseColor.rgb *= mix(1., .3, clamp((.5 - ju) * 2.6, 0., 1.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012), ms.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.010, .014, .017), ms.r); roughnessFactor = mix(mix(.28, .7, ms.g), .05, ms.r); }`)}
+    const m = new MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1.15 }), [a, b, l] = hoja(MASCARA.get(n)), u = fichaCoche({ uMasc: { value: a }, uDesg: { value: b }, uLuces: { value: l } }, MASCARA.get(n)); conReflejo.push(m); m.customProgramCacheKey = () => 'aparcado'
+    m.onBeforeCompile = s => { pintaPiezas(s); Object.assign(s.uniforms, u)
+      s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', '#include <envmap_physical_pars_fragment>' + CHAPA).replace('float roughnessFactor = vRug;', `float roughnessFactor = vRug;
+        chapaC(vSitio, normalize(vCara), normalize(vMira), inverseTransformDirection(normalize(-vViewPosition), viewMatrix), inverseTransformDirection(normalize(vNormal), viewMatrix), length(vViewPosition), step(5.5, vCristal), 0., 0., diffuseColor.rgb, roughnessFactor);`)
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalC;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= hondo; reflectedLight.indirectSpecular *= hondo;').replace('vec3 outgoingLight =', 'totalEmissiveRadiance += brillaC;\nvec3 outgoingLight =') }
     return m
   }
 
